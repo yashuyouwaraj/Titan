@@ -8,7 +8,7 @@ from titan_ai.tensor.operations.arithmetic import require_cpu_device
 if TYPE_CHECKING:
     from titan_ai.tensor.core.tensor import Tensor
 
-MathName = Literal["abs", "sqrt", "exp", "log"]
+MathName = Literal["abs", "sqrt", "exp", "log", "tanh"]
 
 
 def abs_values(tensor: "Tensor") -> "Tensor":
@@ -31,6 +31,11 @@ def log(tensor: "Tensor") -> "Tensor":
     return _unary_math(tensor, "log")
 
 
+def tanh(tensor: "Tensor") -> "Tensor":
+    """Return the element-wise hyperbolic tangent."""
+    return _unary_math(tensor, "tanh")
+
+
 def _unary_math(tensor: "Tensor", operation: MathName) -> "Tensor":
     from titan_ai.tensor.core.tensor import Tensor
 
@@ -46,6 +51,7 @@ def _unary_math(tensor: "Tensor", operation: MathName) -> "Tensor":
         backward_exp,
         backward_log,
         backward_sqrt,
+        backward_tanh,
     )
     from titan_ai.tensor.autograd.graph import attach_grad_fn, should_build_graph
 
@@ -56,13 +62,14 @@ def _unary_math(tensor: "Tensor", operation: MathName) -> "Tensor":
             "sqrt": backward_sqrt,
             "exp": backward_exp,
             "log": backward_log,
+            "tanh": backward_tanh,
         }
 
         backward_fn = backward_map.get(operation)
         if backward_fn is not None:
-            # For sqrt and exp, save the forward output to avoid recomputation
+            # For sqrt, exp, and tanh, save the forward output to avoid recomputation
             metadata = {}
-            if operation in ("sqrt", "exp"):
+            if operation in ("sqrt", "exp", "tanh"):
                 metadata["output"] = result
 
             result = attach_grad_fn(

@@ -143,3 +143,7 @@ class TensorBackend(ABC):
     @abstractmethod
     def log(self, dtype: Dtype) -> "TensorBackend":
         """Return the element-wise natural logarithm using ``dtype``."""
+
+    @abstractmethod
+    def tanh(self, dtype: Dtype) -> "TensorBackend":
+        """Return the element-wise hyperbolic tangent using ``dtype``."""

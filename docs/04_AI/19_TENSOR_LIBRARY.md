@@ -1483,6 +1483,247 @@ The following are **not implemented** in Phase 8:
 
 ---
 
+# Autograd Extension: Tanh Activation
+
+**Status:** Implemented and verified.
+
+During Phase 9, the hyperbolic tangent (tanh) activation function was added to the Autograd system to support neural network activations.
+
+## Implementation
+
+**Backend Extension:**
+- Added `tanh()` abstract method to `TensorBackend` contract
+- Implemented `tanh()` in `NumpyBackend` using `np.tanh`
+
+**Operation Layer:**
+- Added `tanh` to the `MathName` literal union
+- Implemented `tanh()` function in `titan_ai/tensor/operations/math.py`
+- Configured autograd to save forward output for efficient backward computation
+
+**Backward Function:**
+- Implemented `backward_tanh()` in `titan_ai/tensor/autograd/backward.py`
+- Formula: `dy/dx = 1 - tanh(x)^2 = 1 - y^2`
+- Uses saved forward output to avoid recomputation
+- Falls back to recomputation if output was garbage-collected
+
+## Mathematical Definition
+
+For `y = tanh(x)`:
+```
+dy/dx = 1 - tanh(x)^2 = 1 - y^2
+```
+
+## Test Results
+
+All tanh tests pass:
+- Forward correctness
+- Backward gradient correctness
+- Integration with autograd graph
+
+---
+
+# Neural Network Foundation
+
+**Status:** Implemented and verified.
+
+Phase 9 established the foundational neural network module system on top of the existing Tensor and Autograd implementations.
+
+## Architecture
+
+### Parameter System
+
+`Parameter` wraps Tensor objects to represent trainable neural network values.
+
+**Key Features:**
+- Wraps Tensor with `requires_grad=True` by default
+- Exposes Tensor properties: `data`, `shape`, `dtype`, `device`, `grad`, `requires_grad`
+- Delegates `backward()` and `zero_grad()` to underlying Tensor
+- Distinguished from intermediate Tensors for Module discovery
+
+**Implementation:**
+- Composition pattern (Parameter contains Tensor, not subclass)
+- Maintains strong reference to underlying Tensor
+- No unnecessary copies during initialization
+
+### Module Base Class
+
+`Module` is the base class for all neural network components.
+
+**Key Features:**
+- Automatic parameter registration via `__setattr__`
+- Automatic submodule registration
+- Recursive parameter discovery via `parameters()` and `named_parameters()`
+- Forward dispatch through `__call__`
+- Training/evaluation mode propagation
+- Gradient zeroing via `zero_grad()`
+
+**Implementation:**
+- Uses internal `_parameters` and `_modules` dictionaries
+- Attribute assignment hooks for automatic registration
+- Recursive yield for parameter enumeration
+- Clean separation between functional and Module wrappers
+
+### Linear Layer
+
+Fully connected layer: `y = xW^T + b`
+
+**Key Features:**
+- Supports 1D input: `(in_features,)` → `(out_features,)`
+- Supports 2D input: `(N, in_features)` → `(N, out_features)`
+- Optional bias term
+- Weight shape: `(out_features, in_features)`
+- Bias shape: `(out_features,)`
+- Uses Kaiming uniform initialization by default
+- Validates input dimensions
+
+**Implementation:**
+- Uses existing Tensor matmul and transpose operations
+- Reshapes 1D input to 2D for computation, then reshapes back
+- Supports Autograd connectivity for all gradients
+- Error handling for unsupported dimensions
+
+### Activation Functions
+
+Implemented as functional operations in `titan_ai/nn/activations/functional.py`:
+
+**ReLU:**
+- Formula: `max(0, x)`
+- Implementation: `(x + |x|) / 2` (uses existing abs and arithmetic)
+- Subgradient at zero: 0 (right derivative)
+
+**Sigmoid:**
+- Formula: `1 / (1 + exp(-x))`
+- Implementation: Uses exp, negate, and arithmetic
+- Numerically stable for typical input ranges
+
+**Tanh:**
+- Formula: `tanh(x)`
+- Implementation: Delegates to `titan_ai.tensor.operations.math.tanh`
+- Autograd support via new backward function
+
+**GELU:**
+- Formula (tanh approximation): `0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3)))`
+- Implementation: Uses arithmetic operations and tanh
+- Avoids requiring new backend methods
+- Autograd support through composed operations
+
+### Loss Functions
+
+Implemented as functional operations in `titan_ai/nn/losses/functional.py`:
+
+**Mean Squared Error (MSE):**
+- Formula: `mean((prediction - target)^2)` or `sum(...)` depending on reduction
+- Reduction modes: `"none"`, `"mean"`, `"sum"`
+- Uses `reduce_mean` and `reduce_sum` from Tensor operations
+- Autograd connectivity preserved
+
+**Binary Cross Entropy (BCE):**
+- Formula: `-mean(y * log(p) + (1-y) * log(1-p))`
+- Expects probabilities in range [0, 1]
+- Reduction modes: `"none"`, `"mean"`, `"sum"`
+- Uses Tensor.ones for scalar constants to preserve Autograd
+- Note: No numerical stability clipping; ensure valid inputs
+
+**Cross Entropy:**
+- Formula: `-log(softmax(logits)[target])`
+- Uses log-softmax formulation for numerical stability
+- Expects logits (unnormalized log-probabilities)
+- Target: class indices (not one-hot encoded)
+- Supports 1D and 2D logits
+- Reduction modes: `"none"`, `"mean"`, `"sum"`
+- Uses one-hot masking to preserve Autograd connectivity
+- Validates target indices are in range
+
+### Weight Initialization
+
+Implemented in `titan_ai/nn/init/initialization.py`:
+
+**Basic:**
+- `zeros_`, `ones_`, `constant_`, `uniform_`, `normal_`
+
+**Xavier/Glorot:**
+- `xavier_uniform_`: Uniform distribution with `bound = sqrt(6 / (fan_in + fan_out))`
+- `xavier_normal_`: Normal distribution with `std = sqrt(2 / (fan_in + fan_out))`
+
+**He/Kaiming:**
+- `kaiming_uniform_`: Uniform distribution with `bound = sqrt(3 / fan_in)` (for ReLU)
+- `kaiming_normal_`: Normal distribution with `std = sqrt(2 / fan_in)` (for ReLU)
+
+**Implementation:**
+- Uses NumPy random for distributions
+- Mutates Tensor data in-place
+- Supports nonlinearity parameter for He initialization
+- Validates fan-in/fan-out calculations
+- Preserves Tensor dtype and device
+
+## Integration Test
+
+A simple neural network was constructed and tested:
+
+```python
+class SimpleNetwork(Module):
+    def __init__(self):
+        super().__init__()
+        self.fc1 = Linear(4, 8)
+        self.activation = ReLU()
+        self.fc2 = Linear(8, 2)
+
+    def forward(self, x):
+        x = self.fc1(x)
+        x = self.activation(x)
+        x = self.fc2(x)
+        return x
+```
+
+**Verification:**
+- Parameter discovery: 4 parameters (2 weights, 2 biases)
+- Forward pass: Correct output shape
+- Backward pass: All parameters receive gradients
+- Gradient zeroing: Resets all accumulated gradients
+- Autograd connectivity: Gradient flow through entire network
+
+## Test Results
+
+**Baseline (before Phase 9):** 502 passed, 15 failed (import errors in loss functions)
+
+**After fixes:**
+- Parameter tests: 6 passed
+- Module tests: 10 passed
+- Linear tests: 11 passed
+- Activation tests: 16 passed
+- Loss tests: 14 passed
+- Initialization tests: 16 passed
+- Integration tests: 7 passed
+
+**Total Neural Network Tests:** 80 passed
+
+**Full Repository Suite:** 517 passed, 0 failures
+
+## Phase 9 Limitations
+
+The following are **not implemented** in Phase 9:
+
+- Optimizers (SGD, Adam, momentum)
+- Learning rate schedulers
+- Training loops
+- Dataset loaders / DataLoader
+- CNN layers
+- RNN layers
+- Transformer layers
+- GPU/CUDA integration
+- Distributed training
+- Sequential container
+- Module wrappers for activations (only functional implementations)
+
+**Known Limitations:**
+- BCE loss does not include numerical stability clipping
+- Cross entropy expects class indices, not one-hot targets
+- GELU uses tanh approximation (standard for efficiency)
+- No dropout or batch normalization
+- No persistent training state management
+
+---
+
 # Related Documentation
 
 - [`12_LLM_ARCHITECTURE.md`](12_LLM_ARCHITECTURE.md) — consumes tensor operations for model forward pass

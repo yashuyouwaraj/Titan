@@ -270,6 +270,9 @@ class NumpyBackend(TensorBackend):
     def log(self, dtype: Dtype) -> "NumpyBackend":
         return self._unary(np.log, dtype)
 
+    def tanh(self, dtype: Dtype) -> "NumpyBackend":
+        return self._unary(np.tanh, dtype)
+
     def _minmax(
         self,
         func: Any,

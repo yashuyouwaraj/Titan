@@ -527,6 +527,45 @@ def backward_log(
     return None
 
 
+def backward_tanh(
+    grad_output: "Tensor",
+    x: "Tensor | None",
+    metadata: dict | None = None,
+) -> "Tensor | None":
+    """Backward pass for hyperbolic tangent.
+
+    For y = tanh(x):
+    dy/dx = 1 - tanh(x)^2 = 1 - y^2
+
+    Args:
+        grad_output: Gradient flowing back from the output.
+        x: Input tensor (may be None if garbage collected).
+        metadata: Optional metadata containing the forward output.
+
+    Returns:
+        Gradient for x, or None if x was None or doesn't require gradients.
+    """
+    if x is not None and x.requires_grad:
+        if metadata and "output" in metadata:
+            # Use the saved forward output: dy/dx = 1 - y^2
+            output = metadata["output"]
+            from titan_ai.tensor.operations.arithmetic import subtract, multiply
+
+            ones = output._backend.ones(output.shape, output.dtype, output.device)
+            ones_tensor = output._from_backend(ones, requires_grad=False)
+            return grad_output * (ones_tensor - output * output)
+        else:
+            # Recompute tanh(x)
+            from titan_ai.tensor.core.tensor import Tensor
+            from titan_ai.tensor.operations.math import tanh
+
+            tanh_x = tanh(x)
+            ones = tanh_x._backend.ones(tanh_x.shape, tanh_x.dtype, tanh_x.device)
+            ones_tensor = tanh_x._from_backend(ones, requires_grad=False)
+            return grad_output * (ones_tensor - tanh_x * tanh_x)
+    return None
+
+
 def backward_reshape(
     grad_output: "Tensor",
     x: "Tensor | None",

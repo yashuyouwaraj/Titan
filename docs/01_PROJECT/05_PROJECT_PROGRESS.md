@@ -112,7 +112,7 @@ Overall Completion
 
 ## Tensor Library
 
-Week 1 CPU Tensor foundation is complete. Later phases: autograd, GPU, neural networks.
+Week 1 CPU Tensor foundation is complete. Autograd and Neural Network foundations are complete.
 
 - [x] Architecture documented (`docs/04_AI/19_TENSOR_LIBRARY.md`)
 - [x] Core abstraction (Tensor, Dtype, Device, backend protocol, NumPy CPU backend)
@@ -126,11 +126,45 @@ Week 1 CPU Tensor foundation is complete. Later phases: autograd, GPU, neural ne
 - [x] Week 1 final review and package validation
 - [ ] Integration with later AI subsystems
 
-- [ ] Autograd Engine
-- [ ] Neural Networks
-- [ ] Optimizers
-- [ ] Loss Functions
-- [ ] Backpropagation
+## Autograd Engine
+
+First-order reverse-mode automatic differentiation is complete.
+
+- [x] Computational graph construction
+- [x] Gradient tracking state (`requires_grad`, `grad`, `grad_fn`, `is_leaf`)
+- [x] Backward engine with reverse topological traversal
+- [x] Gradient accumulation
+- [x] Broadcasting reversal
+- [x] Arithmetic gradients (add, subtract, multiply, divide, negate)
+- [x] Matrix multiplication gradients
+- [x] Reduction gradients (sum, mean, min, max)
+- [x] Mathematical gradients (abs, sqrt, exp, log, tanh)
+- [x] Shape operation gradients (reshape, transpose, squeeze, unsqueeze)
+- [x] Min/max equal-split tie handling
+- [x] Numerical gradient checker
+- [x] Graph ownership and tensor lifetime management
+- [x] Composed expression support
+- [ ] Higher-order derivatives
+- [ ] GPU backend integration
+
+## Neural Networks
+
+Neural network foundation is complete. Training infrastructure is next.
+
+- [x] Parameter system
+- [x] Module base class
+- [x] Parameter registration and recursive discovery
+- [x] Linear layer
+- [x] Activation functions (ReLU, sigmoid, tanh, GELU)
+- [x] Loss functions (MSE, BCE, cross entropy)
+- [x] Weight initialization (Xavier, Kaiming, basic)
+- [x] Integration with Tensor and Autograd
+- [ ] Optimizers (SGD, Adam, momentum)
+- [ ] Training loops
+- [ ] Dataset loaders / DataLoader
+- [ ] CNN layers
+- [ ] RNN layers
+- [ ] Transformer layers
 - [ ] Learning Rate Scheduling
 
 ---
