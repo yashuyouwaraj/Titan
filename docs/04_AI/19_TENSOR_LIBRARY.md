@@ -1914,3 +1914,181 @@ The following are **not implemented** in Phase 10:
 - No per-parameter learning rate schedules
 
 ---
+
+# Data Pipeline
+
+**Status:** Implemented and verified.
+
+Phase 11 established the foundational data pipeline for Titan AI.
+
+## Architecture
+
+**Dataset Abstraction:**
+- Abstract base class `Dataset` with `__getitem__` and `__len__` methods
+- Map-style dataset support (index-based access)
+- No iterable-style dataset (not needed for current architecture)
+- Clean separation between data storage and iteration logic
+
+**TensorDataset:**
+- Wraps one or more Tensors as a dataset
+- First dimension is the sample dimension
+- Validates all tensors have matching first dimension
+- Returns tuple of Tensors for multi-tensor datasets
+- Handles scalar indexing by wrapping Python scalars back to Tensors
+
+**DataLoader:**
+- Batches samples from a Dataset
+- Configurable batch size
+- Shuffle support with deterministic seed
+- Drop-last option for incomplete final batches
+- Collation function for custom batch construction
+- Iterator-based API
+
+**Batching and Collation:**
+- Default collate function stacks Tensors using NumPy
+- Handles tuple samples by collating each component separately
+- Converts samples to Tensor batches
+- Preserves shape and dtype through NumPy operations
+- No Autograd graph construction during collation
+
+**Dataset Utilities:**
+- `Subset`: Views a dataset at specified indices
+- `random_split`: Splits dataset into train/validation subsets
+- Deterministic behavior with random seed
+- No overlap between train and validation subsets
+
+## Implemented Components
+
+**Dataset:**
+- Abstract base class
+- Methods: `__getitem__`, `__len__`
+- Abstract method enforcement
+
+**TensorDataset:**
+- Single tensor support
+- Multiple tensor support
+- Dimension validation
+- Scalar indexing handling
+
+**DataLoader:**
+- Batch iteration
+- Configurable batch size
+- Shuffle with seed
+- Drop-last support
+- Custom collate function
+- `__len__` for batch count
+
+**Utilities:**
+- Subset class
+- random_split function
+- Validation of split ratios
+- Seed-based reproducibility
+
+## Data Loading
+
+**Batching:**
+- Samples stacked along new dimension
+- NumPy-based stacking for efficiency
+- Configurable batch size
+- Handles incomplete final batches
+
+**Shuffling:**
+- Random permutation of indices when shuffle=True
+- Deterministic with seed
+- Reproducible across epochs
+
+**Drop-Last:**
+- Drops incomplete final batch when enabled
+- Returns all samples when disabled
+- Affects `__len__` output
+
+**Reproducibility:**
+- Seed support for DataLoader shuffling
+- Seed support for random_split
+- Same seed produces same ordering
+
+## Dataset Utilities
+
+**Subset:**
+- Index-based dataset view
+- Delegates to underlying dataset
+- Preserves dataset integrity
+
+**random_split:**
+- Train/validation split
+- Configurable train_ratio
+- Seed-based reproducibility
+- No overlap between subsets
+- Correct subset sizes
+
+## Integration Test
+
+**Training Experiment:**
+```python
+# Synthetic data: y = 2x + 3
+x_data = [[1], [2], [3], [4], [5], [6], [7], [8]]
+y_data = [[5], [7], [9], [11], [13], [15], [17], [19]]
+
+dataset = TensorDataset(x, y)
+loader = DataLoader(dataset, batch_size=2, shuffle=False)
+
+model = SimpleNetwork()  # Linear(1, 8) → ReLU → Linear(8, 1)
+optimizer = SGD(model.parameters(), lr=0.001)
+
+for epoch in range(200):
+    for batch_x, batch_y in loader:
+        optimizer.zero_grad()
+        y_pred = model(batch_x)
+        loss = mse_loss(y_pred, batch_y)
+        loss.backward()
+        optimizer.step()
+```
+
+**Results:**
+- DataLoader correctly batches data
+- Loss decreased consistently over 200 epochs
+- Training loop executed without errors
+- Integration with existing Module, Optimizer, and Loss successful
+
+## Test Results
+
+**Baseline (before Phase 11):** 552 passed, 0 failures
+
+**After Phase 11:**
+- Dataset tests: 4 passed
+- TensorDataset tests: 5 passed
+- DataLoader tests: 10 passed
+- Utilities tests: 8 passed
+- Data integration tests: 4 passed
+
+**Total Data Pipeline Tests:** 31 passed
+
+**Full Repository Suite:** 585 passed, 0 failures
+
+## Phase 11 Limitations
+
+The following are **not implemented** in Phase 11:
+
+- Downloadable datasets
+- Network dataset fetching
+- Multiprocessing DataLoader
+- Distributed data loading
+- CUDA data loading
+- GPU memory pinning
+- Streaming large-scale datasets
+- Advanced sampler systems
+- Data augmentation framework
+- NLP tokenization pipeline
+- Image preprocessing pipeline
+- Iterable-style datasets
+- Custom samplers beyond random sampling
+
+**Known Limitations:**
+- No DataLoader worker processes (single-threaded)
+- No prefetching
+- No automatic collation for complex structures
+- Scalar indexing wrapped as Tensor (extra dimension)
+- No memory pinning for GPU transfer
+- No data transformation pipeline
+
+---

@@ -149,7 +149,7 @@ First-order reverse-mode automatic differentiation is complete.
 
 ## Neural Networks
 
-Neural network foundation and optimizer infrastructure are complete. Training loops are next.
+Neural network foundation, optimizer infrastructure, and data pipeline are complete. Training loops are next.
 
 - [x] Parameter system
 - [x] Module base class
@@ -161,8 +161,10 @@ Neural network foundation and optimizer infrastructure are complete. Training lo
 - [x] Integration with Tensor and Autograd
 - [x] Optimizers (SGD, Adam, AdamW, momentum)
 - [x] Learning rate schedulers (StepLR, ExponentialLR, CosineAnnealingLR)
+- [x] Dataset abstraction (Dataset, TensorDataset)
+- [x] DataLoader (batching, shuffling, drop-last)
+- [x] Dataset utilities (Subset, random_split)
 - [ ] Training loops
-- [ ] Dataset loaders / DataLoader
 - [ ] CNN layers
 - [ ] RNN layers
 - [ ] Transformer layers

@@ -2175,3 +2175,135 @@ Implement Phase 10: Optimizer Engine & Parameter Updates.
 Implement training loops and DataLoader infrastructure.
 
 ---
+
+## 2026-11-20
+
+### Session Goal
+
+Implement Phase 11: Dataset & DataLoader Engine.
+
+---
+
+### Investigation
+
+**Initial State Audit:**
+- Repository baseline: 552 tests passing, 0 failures
+- Phase 10 optimizer infrastructure complete
+- No data pipeline existed
+
+**Architecture Inspection:**
+- Tensor indexing returns Python scalars for scalar indexing
+- Tensor has `numpy()` method for NumPy array conversion
+- NumPy backend supports direct array manipulation
+- No `no_grad` context exists
+- No data loading infrastructure
+
+---
+
+### Implementation
+
+**Files Created:**
+- `titan_ai/data/__init__.py` - Package exports
+- `titan_ai/data/dataset.py` - Dataset base class (47 lines)
+- `titan_ai/data/tensor_dataset.py` - TensorDataset (72 lines)
+- `titan_ai/data/dataloader.py` - DataLoader (123 lines)
+- `titan_ai/data/utilities.py` - Subset and random_split (85 lines)
+- `tests/ai/data/test_dataset.py` - Dataset tests (48 lines)
+- `tests/ai/data/test_tensor_dataset.py` - TensorDataset tests (55 lines)
+- `tests/ai/data/test_dataloader.py` - DataLoader tests (132 lines)
+- `tests/ai/data/test_utilities.py` - Utilities tests (126 lines)
+- `tests/ai/data/test_data_integration.py` - Integration tests (171 lines)
+
+**Files Modified:**
+- `docs/04_AI/19_TENSOR_LIBRARY.md` - Added data pipeline documentation
+- `docs/01_PROJECT/05_PROJECT_PROGRESS.md` - Updated neural network progress
+
+---
+
+### Components Implemented
+
+**Dataset:**
+- Abstract base class with `__getitem__` and `__len__`
+- Map-style dataset support
+- No iterable-style (not needed)
+
+**TensorDataset:**
+- Wraps one or more Tensors
+- Validates matching first dimensions
+- Handles scalar indexing by wrapping scalars as Tensors
+- Returns tuple for multiple tensors
+
+**DataLoader:**
+- Batch iteration via `__iter__`
+- Configurable batch size, shuffle, drop_last
+- Seed-based reproducibility
+- Custom collate function support
+- `__len__` returns batch count
+
+**Collation:**
+- Default collate stacks Tensors via NumPy
+- Handles tuple samples recursively
+- Preserves shape and dtype
+
+**Utilities:**
+- Subset: Index-based dataset view
+- random_split: Train/validation split with seed
+
+---
+
+### Data Loading
+
+**Batching:**
+- NumPy-based stacking for efficiency
+- Configurable batch size
+- Handles incomplete final batches
+
+**Shuffling:**
+- Random permutation with seed
+- Deterministic behavior
+
+**Drop-Last:**
+- Drops incomplete final batch when enabled
+- Preserves all samples when disabled
+
+---
+
+### Testing
+
+**Test Results:**
+- Dataset tests: 4 passed
+- TensorDataset tests: 5 passed
+- DataLoader tests: 10 passed
+- Utilities tests: 8 passed
+- Data integration tests: 4 passed
+
+**Total Data Pipeline Tests:** 31 passed
+
+**Full Repository Suite:** 585 passed, 0 failures
+
+**Integration Test:**
+- Synthetic regression: y = 2x + 3
+- DataLoader with batch_size=2
+- 200 training epochs with SGD (lr=0.001)
+- Loss decreased consistently
+- Training loop executed without errors
+
+---
+
+### Limitations
+
+- No multiprocessing DataLoader
+- No prefetching
+- No GPU memory pinning
+- No iterable-style datasets
+- No custom samplers beyond random
+- No data transformation pipeline
+- Scalar indexing creates extra dimension
+
+---
+
+### Next Engineering Goal
+
+Implement training loops and Trainer framework.
+
+---
