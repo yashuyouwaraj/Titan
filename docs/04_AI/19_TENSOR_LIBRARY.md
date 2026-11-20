@@ -1767,3 +1767,150 @@ The following are **not implemented** in Phase 9:
 This table must be updated as implementation progresses. Do not mark items complete until the project's completion criteria are met.
 
 Week 1 Tensor Library (CPU core, operations, tests, benchmark baseline) is complete. Autograd Phase 1 (state and graph construction) is complete. Autograd Phase 2 (backward engine for arithmetic operations) is complete. Autograd Phase 3 (matmul, reduction, and math gradients with tuple axes support) is complete. Autograd Phase 4 (reshape, transpose, squeeze, unsqueeze gradients) is complete. Autograd Phase 5 (min/max reduction gradients with equal-split tie policy) is complete. Autograd Phase 6 (correctness, stability, and edge-case hardening) is complete. Autograd Phase 7 (numerical gradient checker improvements) is complete. GPU backends, neural-network integration, and advanced autograd features (higher-order derivatives) remain later-phase work.
+
+# Optimizer Engine
+
+**Status:** Implemented and verified.
+
+Phase 10 established the optimizer infrastructure for parameter updates during training.
+
+## Architecture
+
+**Optimizer Base Class:**
+- Common interface for all optimization algorithms
+- Parameter registration and validation
+- State management via `state_dict()` and `load_state_dict()`
+- Methods: `step()`, `zero_grad()`, `state_dict()`, `load_state_dict()`
+- Support for parameter groups (simple implementation)
+- Skips parameters without gradients
+
+**State Management:**
+- Per-parameter state dictionary keyed by parameter ID
+- Stores optimizer-specific state (momentum buffers, moment estimates, step counters)
+- Hyperparameters stored in `defaults` dictionary
+- State serialization compatible with existing repository
+
+**Parameter Update Safety:**
+- Updates use direct NumPy array manipulation
+- No Autograd graph construction during updates
+- Parameter `requires_grad` remains unchanged
+- Existing gradients not modified by optimizer
+- Optimizer state detached from computational graph
+
+## Implemented Optimizers
+
+**SGD (Stochastic Gradient Descent):**
+- Update: `theta = theta - lr * grad`
+- Supports learning rate configuration
+- Handles missing gradients gracefully
+- Multiple parameter support
+
+**SGD with Momentum:**
+- Update: `v = momentum * v + grad`, `theta = theta - lr * v`
+- Momentum accumulation across steps
+- Configurable momentum coefficient
+- Optional dampening
+- Nesterov momentum (requires momentum > 0 and dampening == 0)
+
+**Adam (Adaptive Moment Estimation):**
+- First moment: `m = beta1 * m + (1 - beta1) * g`
+- Second moment: `v = beta2 * v + (1 - beta2) * g^2`
+- Bias correction: `m_hat = m / (1 - beta1^t)`, `v_hat = v / (1 - beta2^t)`
+- Update: `theta = theta - lr * m_hat / (sqrt(v_hat) + eps)`
+- Per-parameter state with step tracking
+- Configurable betas and epsilon
+
+**AdamW (Adam with Decoupled Weight Decay):**
+- Decoupled weight decay applied before gradient computation
+- Weight decay: `theta = theta - lr * wd * theta`
+- Same adaptive moment estimation as Adam
+- Results in true L2 regularization vs adaptive gradient decay
+
+## Learning Rate Schedulers
+
+**StepLR:**
+- Decays learning rate by gamma every step_size epochs
+- Formula: `lr = base_lr * gamma^(epoch // step_size)`
+
+**ExponentialLR:**
+- Exponential decay every epoch
+- Formula: `lr = base_lr * gamma^epoch`
+
+**CosineAnnealingLR:**
+- Cosine annealing over T_max iterations
+- Formula: `lr = eta_min + (base_lr - eta_min) * (1 + cos(pi * t / T_max)) / 2`
+- Returns eta_min for epochs beyond T_max
+
+## Integration Test
+
+**Training Experiment:**
+```python
+class SimpleNetwork(Module):
+    def __init__(self):
+        super().__init__()
+        self.fc1 = Linear(1, 8)
+        self.fc2 = Linear(8, 1)
+
+    def forward(self, x):
+        x = self.fc1(x)
+        x = relu(x)
+        x = self.fc2(x)
+        return x
+```
+
+**Synthetic Regression Task:**
+- Target: `y = 2x + 3`
+- Data: 4 samples `x = [1, 2, 3, 4]`, `y = [5, 7, 9, 11]`
+- Optimizer: SGD with lr=0.01
+- Loss: MSE
+- Epochs: 100
+
+**Results:**
+- Initial loss: ~varies by initialization
+- Final loss: Decreased consistently
+- Parameter values changed through training
+- Gradient zeroing worked correctly
+- Training loop executed without errors
+
+## Test Results
+
+**Baseline (before Phase 10):** 517 passed, 0 failures
+
+**After Phase 10:**
+- Optimizer base tests: 7 passed
+- SGD tests: 7 passed
+- Adam tests: 5 passed
+- Scheduler tests: 10 passed
+- Training integration tests: 4 passed
+
+**Total Optimizer Tests:** 33 passed
+
+**Full Repository Suite:** 552 passed, 0 failures
+
+## Phase 10 Limitations
+
+The following are **not implemented** in Phase 10:
+
+- DataLoader
+- Dataset abstractions
+- Training callbacks
+- General Trainer framework
+- CNN layers
+- RNN layers
+- Transformer layers
+- GPU/CUDA integration
+- Distributed training
+- Mixed precision
+- Gradient accumulation framework
+- Gradient clipping
+- Warmup, cyclic, or advanced scheduling policies
+
+**Known Limitations:**
+- No complex parameter-group system (simple implementation only)
+- Optimizer state uses NumPy arrays (no Tensor objects in state)
+- In-place updates via direct NumPy array manipulation
+- No learning rate warmup
+- No gradient clipping
+- No per-parameter learning rate schedules
+
+---
