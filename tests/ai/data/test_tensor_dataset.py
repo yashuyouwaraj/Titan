@@ -1,6 +1,5 @@
 """Tests for TensorDataset."""
 
-import numpy as np
 import pytest
 
 from titan_ai.data.tensor_dataset import TensorDataset

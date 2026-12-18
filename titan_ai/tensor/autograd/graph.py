@@ -40,7 +40,7 @@ class AutogradNode:
         """
         self.operation = operation
         self._inputs = inputs  # Store strong references to keep inputs alive for backward
-        self._output: "weakref.ref | None" = None  # Set by attach_grad_fn
+        self._output: weakref.ref | None = None  # Set by attach_grad_fn
         self.backward_fn = backward_fn
         self.metadata = metadata or {}
 
@@ -62,14 +62,14 @@ class AutogradNode:
 
 def should_build_graph(*inputs: "Tensor") -> bool:
     """Determine if a computation graph should be built for an operation.
-    
+
     A graph is built only when:
     1. Gradient tracking is enabled (default)
     2. At least one input tensor requires gradients
-    
+
     Args:
         *inputs: Input tensors to the operation.
-        
+
     Returns:
         True if graph should be built, False otherwise.
     """
@@ -86,16 +86,16 @@ def attach_grad_fn(
     metadata: dict[str, Any] | None = None,
 ) -> "Tensor":
     """Attach an AutogradNode to an output tensor.
-    
+
     This marks the output as non-leaf and stores the backward function.
-    
+
     Args:
         output: The output tensor from the operation.
         operation: Name of the operation.
         inputs: Input tensors to the operation.
         backward_fn: Callable for backward pass.
         metadata: Optional operation metadata.
-        
+
     Returns:
         The output tensor with grad_fn attached.
     """

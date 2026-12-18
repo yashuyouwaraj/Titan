@@ -29,7 +29,9 @@ def matmul(left: "Tensor", right: object) -> "Tensor":
     matmul_result_shape(left.shape, right.shape)
     result_dtype = _matmul_dtype(left, right)
     result_backend = left._backend.matmul(right._backend, result_dtype)
-    result = Tensor._from_backend(result_backend, requires_grad=left.requires_grad or right.requires_grad)
+    result = Tensor._from_backend(
+        result_backend, requires_grad=left.requires_grad or right.requires_grad
+    )
 
     from titan_ai.tensor.autograd.backward import backward_matmul
     from titan_ai.tensor.autograd.graph import attach_grad_fn, should_build_graph

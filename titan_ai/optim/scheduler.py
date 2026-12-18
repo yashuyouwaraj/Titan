@@ -41,7 +41,7 @@ class LRScheduler:
         self.last_epoch += 1
         new_lrs = self.get_lr()
 
-        for param_group, new_lr in zip(self.optimizer.param_groups, new_lrs):
+        for param_group, new_lr in zip(self.optimizer.param_groups, new_lrs, strict=True):
             param_group["lr"] = new_lr
 
     def state_dict(self) -> dict:
@@ -91,7 +91,10 @@ class StepLR(LRScheduler):
 
     def get_lr(self) -> list[float]:
         """Compute learning rate for current epoch."""
-        return [base_lr * (self.gamma ** (self.last_epoch // self.step_size)) for base_lr in self.base_lrs]
+        return [
+            base_lr * (self.gamma ** (self.last_epoch // self.step_size))
+            for base_lr in self.base_lrs
+        ]
 
 
 class ExponentialLR(LRScheduler):
@@ -123,7 +126,7 @@ class ExponentialLR(LRScheduler):
 
     def get_lr(self) -> list[float]:
         """Compute learning rate for current epoch."""
-        return [base_lr * (self.gamma ** self.last_epoch) for base_lr in self.base_lrs]
+        return [base_lr * (self.gamma**self.last_epoch) for base_lr in self.base_lrs]
 
 
 class CosineAnnealingLR(LRScheduler):
@@ -169,8 +172,6 @@ class CosineAnnealingLR(LRScheduler):
 
         return [
             self.eta_min
-            + (base_lr - self.eta_min)
-            * (1 + math.cos(math.pi * self.last_epoch / self.T_max))
-            / 2
+            + (base_lr - self.eta_min) * (1 + math.cos(math.pi * self.last_epoch / self.T_max)) / 2
             for base_lr in self.base_lrs
         ]

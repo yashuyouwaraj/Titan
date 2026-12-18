@@ -9,6 +9,9 @@ if TYPE_CHECKING:
 def relu(x: "Tensor") -> "Tensor":
     """Apply Rectified Linear Unit (ReLU) activation: max(0, x).
 
+    Implemented as ``(x + |x|) / 2`` using existing Tensor arithmetic and the
+    ``abs`` math operation, so forward and backward paths stay inside Autograd.
+
     Args:
         x: Input tensor.
 
@@ -16,11 +19,12 @@ def relu(x: "Tensor") -> "Tensor":
         Output tensor with ReLU applied.
 
     Note:
-        At x = 0, the subgradient is 0 (right derivative).
+        Derivative convention at ``x = 0``: the symmetric subgradient ``1/2``.
+        This follows from the ``abs`` subgradient convention (0 at the origin)
+        combined with the central-difference estimate of ``max(0, x)``, which
+        is also ``1/2`` at ``x = 0``. The convention only affects the single
+        non-differentiable point.
     """
-    # ReLU = max(0, x) - implement using element-wise comparison
-    # Since we don't have element-wise max, use abs and arithmetic
-    # max(0, x) = (x + |x|) / 2
     from titan_ai.tensor.operations.arithmetic import add, true_divide
     from titan_ai.tensor.operations.math import abs_values
 
@@ -30,23 +34,23 @@ def relu(x: "Tensor") -> "Tensor":
 def sigmoid(x: "Tensor") -> "Tensor":
     """Apply sigmoid activation: 1 / (1 + exp(-x)).
 
+    Implemented through the numerically stable identity
+    ``sigmoid(x) = 0.5 * (1 + tanh(x / 2))``. Because ``tanh`` saturates to
+    ``±1`` without overflow, this form avoids the ``exp`` overflow warnings
+    and denormal round-off that the direct reciprocal form produces for large
+    negative inputs.
+
     Args:
         x: Input tensor.
 
     Returns:
         Output tensor with sigmoid applied.
     """
-    from titan_ai.tensor.core.tensor import Tensor
-    from titan_ai.tensor.operations.arithmetic import add, negate
-    from titan_ai.tensor.operations.math import exp
+    from titan_ai.tensor.operations.arithmetic import add, true_divide
+    from titan_ai.tensor.operations.math import tanh as tanh_op
 
-    # sigmoid = 1 / (1 + exp(-x))
-    neg_x = negate(x)
-    exp_neg_x = exp(neg_x)
-    ones = exp_neg_x._backend.ones(exp_neg_x.shape, exp_neg_x.dtype, exp_neg_x.device)
-    ones_tensor = Tensor._from_backend(ones, requires_grad=False)
-    denom = add(ones_tensor, exp_neg_x)
-    return ones_tensor / denom
+    half = true_divide(x, 2.0)
+    return true_divide(add(tanh_op(half), 1.0), 2.0)
 
 
 def tanh(x: "Tensor") -> "Tensor":
@@ -66,30 +70,36 @@ def tanh(x: "Tensor") -> "Tensor":
 def gelu(x: "Tensor") -> "Tensor":
     """Apply Gaussian Error Linear Unit (GELU) activation.
 
-    Uses the tanh approximation:
-    GELU(x) = 0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3)))
+    Uses the tanh approximation (Hendrycks and Gimpel, 2016):
+
+    ``GELU(x) = 0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3)))``
+
+    The approximation is built from existing Tensor arithmetic and the ``tanh``
+    operation only. No backend constant-fill method is required: scalar
+    operands are handled by the arithmetic layer, so ``1 + tanh(...)`` is
+    expressed as ``add(t, 1.0)``.
 
     Args:
         x: Input tensor.
 
     Returns:
         Output tensor with GELU applied.
+
+    Note:
+        This is the approximate GELU formula, not the exact formulation
+        ``x * Phi(x)`` based on the Gaussian CDF. Maximum absolute deviation
+        from the exact GELU is about ``3e-4`` over the real line.
     """
     import math
 
-    from titan_ai.tensor.core.tensor import Tensor
     from titan_ai.tensor.operations.arithmetic import add, multiply, true_divide
     from titan_ai.tensor.operations.math import tanh as tanh_op
 
-    # GELU approximation: 0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3)))
     sqrt_2_over_pi = math.sqrt(2.0 / math.pi)
     coeff = 0.044715
 
     x_cubed = multiply(x, multiply(x, x))
-    x_plus_cubed = add(x, multiply(x_cubed, coeff))
-    tanh_arg = multiply(x_plus_cubed, sqrt_2_over_pi)
-    tanh_result = tanh_op(tanh_arg)
-    ones = tanh_result._backend.ones(tanh_result.shape, tanh_result.dtype, tanh_result.device)
-    ones_tensor = Tensor._from_backend(ones, requires_grad=False)
-    result = multiply(x, add(ones_tensor, tanh_result))
-    return true_divide(result, 2.0)
+    inner = add(x, multiply(x_cubed, coeff))
+    tanh_result = tanh_op(multiply(inner, sqrt_2_over_pi))
+    scaled = multiply(x, add(tanh_result, 1.0))
+    return true_divide(scaled, 2.0)

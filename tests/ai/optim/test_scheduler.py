@@ -3,9 +3,8 @@
 import pytest
 
 from titan_ai.nn.parameter import Parameter
-from titan_ai.optim.adam import Adam
-from titan_ai.optim.sgd import SGD
 from titan_ai.optim.scheduler import CosineAnnealingLR, ExponentialLR, LRScheduler, StepLR
+from titan_ai.optim.sgd import SGD
 from titan_ai.tensor import Tensor
 
 

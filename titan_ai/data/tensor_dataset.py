@@ -1,6 +1,6 @@
 """TensorDataset for pairing feature and target tensors."""
 
-from typing import TYPE_CHECKING, Tuple
+from typing import TYPE_CHECKING
 
 from titan_ai.data.dataset import Dataset
 
@@ -33,13 +33,12 @@ class TensorDataset(Dataset):
         for i, tensor in enumerate(tensors):
             if tensor.shape[0] != first_size:
                 raise ValueError(
-                    f"Tensor at index {i} has size {tensor.shape[0]} "
-                    f"but expected {first_size}"
+                    f"Tensor at index {i} has size {tensor.shape[0]} but expected {first_size}"
                 )
 
         self.tensors = tensors
 
-    def __getitem__(self, index: int) -> "Tensor | Tuple[Tensor, ...]":
+    def __getitem__(self, index: int) -> "Tensor | tuple[Tensor, ...]":
         """Get a sample at the given index.
 
         Args:

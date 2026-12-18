@@ -68,7 +68,7 @@ class TestOptimizer:
 
     def test_state_dict(self) -> None:
         """Test state dictionary save/load."""
-        p = Parameter(Tensor([1., 2.0]))
+        p = Parameter(Tensor([1.0, 2.0]))
         optimizer = DummyOptimizer([p], lr=0.01)
 
         state = optimizer.state_dict()

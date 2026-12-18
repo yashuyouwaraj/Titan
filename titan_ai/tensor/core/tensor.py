@@ -129,8 +129,8 @@ class Tensor:
             copy=copy,
         )
         self._requires_grad: bool = requires_grad
-        self._grad: "Tensor | None" = None
-        self._grad_fn: "AutogradNode | None" = None
+        self._grad: Tensor | None = None
+        self._grad_fn: AutogradNode | None = None
         self._is_leaf: bool = True
 
     @classmethod
@@ -341,7 +341,9 @@ class Tensor:
         else:
             target_shape = normalize_shape(shape)
         resolved_shape = resolve_inferred_shape(self.size, target_shape)
-        result = Tensor._from_backend(self._backend.reshape(resolved_shape), requires_grad=self.requires_grad)
+        result = Tensor._from_backend(
+            self._backend.reshape(resolved_shape), requires_grad=self.requires_grad
+        )
 
         # Attach autograd for reshape only if shape actually changes
         from titan_ai.tensor.autograd.backward import backward_reshape
@@ -362,7 +364,9 @@ class Tensor:
     def transpose(self, *axes: int) -> "Tensor":
         """Return a tensor with permuted axes."""
         axis_tuple = tuple(axes) if axes else None
-        result = Tensor._from_backend(self._backend.transpose_axes(axis_tuple), requires_grad=self.requires_grad)
+        result = Tensor._from_backend(
+            self._backend.transpose_axes(axis_tuple), requires_grad=self.requires_grad
+        )
 
         # Attach autograd for transpose
         from titan_ai.tensor.autograd.backward import backward_transpose
@@ -386,7 +390,9 @@ class Tensor:
 
     def squeeze(self, axis: int | None = None) -> "Tensor":
         """Return a tensor with singleton dimensions removed."""
-        result = Tensor._from_backend(self._backend.squeeze(axis=axis), requires_grad=self.requires_grad)
+        result = Tensor._from_backend(
+            self._backend.squeeze(axis=axis), requires_grad=self.requires_grad
+        )
 
         # Attach autograd for squeeze
         from titan_ai.tensor.autograd.backward import backward_squeeze
@@ -422,7 +428,9 @@ class Tensor:
 
     def unsqueeze(self, axis: int) -> "Tensor":
         """Insert a singleton dimension at the given axis."""
-        result = Tensor._from_backend(self._backend.unsqueeze(axis=axis), requires_grad=self.requires_grad)
+        result = Tensor._from_backend(
+            self._backend.unsqueeze(axis=axis), requires_grad=self.requires_grad
+        )
 
         # Attach autograd for unsqueeze
         from titan_ai.tensor.autograd.backward import backward_unsqueeze
@@ -446,7 +454,9 @@ class Tensor:
 
         return reduce_sum(self, axis=axis, keepdims=keepdims)
 
-    def mean(self, axis: int | tuple[int, ...] | None = None, *, keepdims: bool = False) -> "Tensor":
+    def mean(
+        self, axis: int | tuple[int, ...] | None = None, *, keepdims: bool = False
+    ) -> "Tensor":
         """Return the mean of elements over the selected axis."""
         from titan_ai.tensor.operations.reductions import reduce_mean
 

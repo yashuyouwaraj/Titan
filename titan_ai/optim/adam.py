@@ -1,6 +1,7 @@
 """Adam optimizer for Titan AI neural networks."""
 
-from typing import TYPE_CHECKING
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Any
 
 from titan_ai.optim.optimizer import Optimizer
 
@@ -29,7 +30,8 @@ class Adam(Optimizer):
     Args:
         params: Iterable of parameters to optimize.
         lr: Learning rate (default: 1e-3).
-        betas: Coefficients for computing running averages of gradient and its square (default: (0.9, 0.999)).
+        betas: Coefficients for the gradient and squared-gradient running
+            averages (default: (0.9, 0.999)).
         eps: Term added to denominator for numerical stability (default: 1e-8).
         weight_decay: Weight decay coefficient (default: 0).
 
@@ -42,7 +44,7 @@ class Adam(Optimizer):
 
     def __init__(
         self,
-        params: "Iterable[Parameter] | dict[str, any]",
+        params: Iterable[Parameter] | dict[str, Any],
         lr: float = 1e-3,
         betas: tuple[float, float] = (0.9, 0.999),
         eps: float = 1e-8,
@@ -148,7 +150,8 @@ class AdamW(Adam):
     Args:
         params: Iterable of parameters to optimize.
         lr: Learning rate (default: 1e-3).
-        betas: Coefficients for computing running averages of gradient and its square (default: (0.9, 0.999)).
+        betas: Coefficients for the gradient and squared-gradient running
+            averages (default: (0.9, 0.999)).
         eps: Term added to denominator for numerical stability (default: 1e-8).
         weight_decay: Weight decay coefficient (default: 0.01).
 
@@ -161,7 +164,7 @@ class AdamW(Adam):
 
     def __init__(
         self,
-        params: "Iterable[Parameter] | dict[str, any]",
+        params: Iterable[Parameter] | dict[str, Any],
         lr: float = 1e-3,
         betas: tuple[float, float] = (0.9, 0.999),
         eps: float = 1e-8,

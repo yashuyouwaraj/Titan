@@ -1,15 +1,16 @@
 """DataLoader for batching and iterating over datasets."""
 
 import random
-from typing import TYPE_CHECKING, Any, Callable, Iterator, List
+from collections.abc import Callable, Iterator
+from typing import TYPE_CHECKING, Any
 
 from titan_ai.data.dataset import Dataset
 
 if TYPE_CHECKING:
-    from titan_ai.tensor.core.tensor import Tensor
+    pass
 
 
-def default_collate(batch: List[Any]) -> Any:
+def default_collate(batch: list[Any]) -> Any:
     """Default collate function that batches samples.
 
     Args:
@@ -80,7 +81,7 @@ class DataLoader:
         batch_size: int = 1,
         shuffle: bool = False,
         drop_last: bool = False,
-        collate_fn: Callable[[List[Any]], Any] = default_collate,
+        collate_fn: Callable[[list[Any]], Any] = default_collate,
         seed: int | None = None,
     ) -> None:
         if batch_size <= 0:

@@ -1,6 +1,7 @@
 """Numerical gradient checking utility for autograd validation."""
 
-from typing import TYPE_CHECKING, Callable
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import numpy as np
 

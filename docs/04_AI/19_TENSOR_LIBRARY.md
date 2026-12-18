@@ -1079,8 +1079,10 @@ from titan_ai.tensor.autograd.gradient_check import check_gradient
 
 x = Tensor([2.0, 3.0], requires_grad=True)
 
+
 def func(t: Tensor) -> Tensor:
     return (t * 2).sum()
+
 
 # Returns True if analytical gradient matches numerical gradient
 assert check_gradient(func, x, atol=1e-5, rtol=1e-4)
@@ -1498,7 +1500,7 @@ During Phase 9, the hyperbolic tangent (tanh) activation function was added to t
 **Operation Layer:**
 - Added `tanh` to the `MathName` literal union
 - Implemented `tanh()` function in `titan_ai/tensor/operations/math.py`
-- Configured autograd to save forward output for efficient backward computation
+- Math dtype promotion matches the other element-wise math operations: `float32` stays `float32`; `bool`/integer/`float64` inputs produce `float64`
 
 **Backward Function:**
 - Implemented `backward_tanh()` in `titan_ai/tensor/autograd/backward.py`
@@ -1513,20 +1515,34 @@ For `y = tanh(x)`:
 dy/dx = 1 - tanh(x)^2 = 1 - y^2
 ```
 
-## Test Results
+## Validation
 
-All tanh tests pass:
-- Forward correctness
-- Backward gradient correctness
-- Integration with autograd graph
+- Forward values verified element-wise against `np.tanh` (1D and 2D, atol `1e-12`)
+- Analytical backward verified against `1 - tanh(x)^2` exactly
+- Analytical backward verified against the central-difference numerical gradient checker
+- `float32` dtype preservation verified through the activation
 
 ---
 
 # Neural Network Foundation
 
-**Status:** Implemented and verified.
+**Status:** Implemented and verified (Phase 9 completion audit passed).
 
-Phase 9 established the foundational neural network module system on top of the existing Tensor and Autograd implementations.
+Phase 9 established the foundational neural network module system on top of the existing Tensor and Autograd implementations. The Phase 9 completion audit re-inspected every component, fixed the defects listed below, and extended the test suite from 80 to 154 neural network tests, all backed by numerical gradient verification.
+
+## Defects Found and Fixed During the Audit
+
+1. **Cross entropy overflow:** the log-softmax used `exp(logits)` directly, so logits around `1e3` produced `inf`/`nan` losses with overflow warnings. Fixed with the max-shifted formulation described below.
+2. **Cross entropy target handling:** batched out-of-range indices, non-integer indices, scalar (`0-d`) targets, and wrong target counts raised raw NumPy `IndexError`s. All are now validated and raise `ValueError` with the offending values.
+3. **Sigmoid overflow path:** the direct `1 / (1 + exp(-x))` form overflowed for inputs below about `-709` and relied on reaching into backend classmethod factories for the constant 1. Replaced with the stable tanh identity below, using only public scalar arithmetic.
+4. **GELU constant construction:** the implementation built a ones tensor through `Tensor._from_backend(backend.ones(...))`. Replaced with scalar arithmetic (`add(t, 1.0)`); no backend fill method is needed.
+5. **Documented ReLU derivative contradiction:** the code produced the symmetric subgradient `1/2` at `x = 0` while docstrings claimed `0`. The convention is now documented as `1/2` everywhere (see the ReLU entry).
+6. **Duplicate parameter enumeration:** a `Parameter` shared by several attributes or submodules was yielded multiple times by `parameters()`/`named_parameters()`. Enumeration now deduplicates by identity while preserving object identity.
+7. **Silent initialization fallbacks:** unknown Kaiming nonlinearities and fan modes silently fell back to gain 1.0 / `fan_in`. Both now raise `ValueError`.
+8. **`constant_` documented but missing:** the initialization module documented `constant_` without implementing it. It is now implemented and exported.
+9. **Broken package import:** `titan_ai/training/__init__.py` (next-milestone work in progress) imported `callbacks`, `checkpoint`, `metrics`, and `trainer` modules that do not exist, which broke `import titan_ai.training`. The namespace now exports only the implemented `History` component.
+10. **SGD Nesterov formula:** the Nesterov branch used `grad + momentum * parameters` instead of the documented `grad + momentum * momentum_buffer`. Corrected to the documented update.
+11. **Repository lint/format debt:** 121 ruff findings (including three undefined names in optimizer annotations and two unused assignments in autograd backward functions) and 17 unformatted files were cleared with behavior-preserving fixes. `ruff check .` and `ruff format --check .` now pass cleanly.
 
 ## Architecture
 
@@ -1537,12 +1553,13 @@ Phase 9 established the foundational neural network module system on top of the 
 **Key Features:**
 - Wraps Tensor with `requires_grad=True` by default
 - Exposes Tensor properties: `data`, `shape`, `dtype`, `device`, `grad`, `requires_grad`
+- `requires_grad` is also settable on the Parameter
 - Delegates `backward()` and `zero_grad()` to underlying Tensor
 - Distinguished from intermediate Tensors for Module discovery
 
 **Implementation:**
 - Composition pattern (Parameter contains Tensor, not subclass)
-- Maintains strong reference to underlying Tensor
+- Maintains strong reference to underlying Tensor; identity is never copied
 - No unnecessary copies during initialization
 
 ### Module Base Class
@@ -1552,16 +1569,22 @@ Phase 9 established the foundational neural network module system on top of the 
 **Key Features:**
 - Automatic parameter registration via `__setattr__`
 - Automatic submodule registration
-- Recursive parameter discovery via `parameters()` and `named_parameters()`
+- Recursive parameter discovery via `parameters()` and `named_parameters()`, with `recurse=False` limiting enumeration to the module's own entries
 - Forward dispatch through `__call__`
-- Training/evaluation mode propagation
+- Training/evaluation mode propagation to all submodules
 - Gradient zeroing via `zero_grad()`
 
 **Implementation:**
 - Uses internal `_parameters` and `_modules` dictionaries
 - Attribute assignment hooks for automatic registration
-- Recursive yield for parameter enumeration
+- Registering a Parameter or Module before `super().__init__()` raises a descriptive `AttributeError` instead of crashing on missing state
 - Clean separation between functional and Module wrappers
+
+**Duplicate Parameter Semantics:**
+- `parameters()` and `named_parameters()` deduplicate by object identity
+- A shared Parameter is yielded exactly once, and it is the same object that was registered
+- `named_parameters()` reports the first reachable name for a shared Parameter
+- Reassigning an attribute replaces the previous registration entry
 
 ### Linear Layer
 
@@ -1571,16 +1594,19 @@ Fully connected layer: `y = xW^T + b`
 - Supports 1D input: `(in_features,)` → `(out_features,)`
 - Supports 2D input: `(N, in_features)` → `(N, out_features)`
 - Optional bias term
-- Weight shape: `(out_features, in_features)`
-- Bias shape: `(out_features,)`
-- Uses Kaiming uniform initialization by default
-- Validates input dimensions
+- Weight shape: `(out_features, in_features)`; bias shape: `(out_features,)`
+- Weight storage uses the Tensor default dtype (`float64`); inputs of other dtypes promote through matmul/addition
+- Uses Kaiming uniform initialization (ReLU gain, `fan_in`) for weights and zeros for biases
+
+**Validation:**
+- `in_features`/`out_features` must be positive integers
+- 1D inputs must have length `in_features`; 2D inputs must have trailing dimension `in_features`
+- Rank-0 and rank-3+ inputs raise `ValueError`
 
 **Implementation:**
 - Uses existing Tensor matmul and transpose operations
-- Reshapes 1D input to 2D for computation, then reshapes back
-- Supports Autograd connectivity for all gradients
-- Error handling for unsupported dimensions
+- Reshapes 1D input to 2D for computation, then reshapes back (reshape gradients keep Autograd connectivity)
+- Autograd connectivity for input, weight, and bias gradients
 
 ### Activation Functions
 
@@ -1588,51 +1614,51 @@ Implemented as functional operations in `titan_ai/nn/activations/functional.py`:
 
 **ReLU:**
 - Formula: `max(0, x)`
-- Implementation: `(x + |x|) / 2` (uses existing abs and arithmetic)
-- Subgradient at zero: 0 (right derivative)
+- Implementation: `(x + |x|) / 2` using existing abs and arithmetic only
+- Derivative convention at `x = 0`: the symmetric subgradient `1/2`. It follows from the `abs` subgradient convention (0 at the origin) and equals the central-difference estimate of `max(0, x)` at 0. Only the single non-differentiable point is affected.
+- Preserves `float32`; integer/`float64` inputs promote per Tensor rules
 
 **Sigmoid:**
-- Formula: `1 / (1 + exp(-x))`
-- Implementation: Uses exp, negate, and arithmetic
-- Numerically stable for typical input ranges
+- Formula: `1 / (1 + exp(-x))`, computed as the identity `0.5 * (1 + tanh(x / 2))`
+- The tanh form is numerically stable: large-magnitude inputs saturate to exactly 0/1 without `exp` overflow warnings or denormal round-off
+- Backward equals `s(x) * (1 - s(x))` exactly, including the value `1/4` at `x = 0`
+- Preserves `float32`
 
 **Tanh:**
 - Formula: `tanh(x)`
 - Implementation: Delegates to `titan_ai.tensor.operations.math.tanh`
-- Autograd support via new backward function
+- Autograd support via the dedicated backward function; see the tanh section above
 
 **GELU:**
-- Formula (tanh approximation): `0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3)))`
-- Implementation: Uses arithmetic operations and tanh
-- Avoids requiring new backend methods
+- Formula (tanh approximation, documented): `0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3)))`
+- This is the approximate GELU, not the exact `x * Phi(x)` form; maximum absolute deviation from exact GELU is about `3e-4`
+- Implementation: arithmetic operations, scalar operands, and tanh only; no backend fill method is required
 - Autograd support through composed operations
 
 ### Loss Functions
 
-Implemented as functional operations in `titan_ai/nn/losses/functional.py`:
+Implemented as functional operations in `titan_ai/nn/losses/functional.py`. All losses validate their reduction mode and operand shapes before computing, and every loss is verified against the numerical gradient checker.
 
 **Mean Squared Error (MSE):**
-- Formula: `mean((prediction - target)^2)` or `sum(...)` depending on reduction
-- Reduction modes: `"none"`, `"mean"`, `"sum"`
-- Uses `reduce_mean` and `reduce_sum` from Tensor operations
-- Autograd connectivity preserved
+- Formula: `mean((prediction - target)^2)` with reduction modes `"none"`, `"mean"`, `"sum"`
+- Prediction and target must have identical shapes
+- Gradient: `2 * (prediction - target) / N` for the mean reduction
+- Implemented with `reduce_mean`/`reduce_sum` and operator arithmetic; reduced results are 0-d tensors
 
 **Binary Cross Entropy (BCE):**
-- Formula: `-mean(y * log(p) + (1-y) * log(1-p))`
-- Expects probabilities in range [0, 1]
+- Inputs are probabilities, not logits: `-mean(y * log(p) + (1 - y) * log(1 - p))`
+- Predictions must lie in `[0, 1]`; targets may be hard 0/1 labels or soft values in `[0, 1]`; violations raise `ValueError`
 - Reduction modes: `"none"`, `"mean"`, `"sum"`
-- Uses Tensor.ones for scalar constants to preserve Autograd
-- Note: No numerical stability clipping; ensure valid inputs
+- Boundary behavior follows the Tensor library's IEEE convention: predictions of exactly 0 or 1 produce `log(0) = -inf` and an infinite loss when the target contradicts them. No clipping is applied because clipping would detach predictions from the Autograd graph; gradients are exact for predictions strictly inside `(0, 1)`
+- Gradient: `(-y/p + (1 - y)/(1 - p)) / N` for the mean reduction
 
 **Cross Entropy:**
-- Formula: `-log(softmax(logits)[target])`
-- Uses log-softmax formulation for numerical stability
-- Expects logits (unnormalized log-probabilities)
-- Target: class indices (not one-hot encoded)
-- Supports 1D and 2D logits
-- Reduction modes: `"none"`, `"mean"`, `"sum"`
-- Uses one-hot masking to preserve Autograd connectivity
-- Validates target indices are in range
+- Inputs are logits (unnormalized log-probabilities); targets are integer class indices, not one-hot
+- Computes the max-shifted log-softmax: `(logits - max(logits)) - log(sum(exp(logits - max(logits))))` along the class axis (last axis)
+- The shift is a detached constant because log-softmax is invariant to it; gradients flow only through the exact softmax path and equal `(softmax - one_hot) / N` for the mean reduction
+- Supports `(C,)` and `(N, C)` logits; reduction `"none"` returns one loss per sample (0-d for single-sample logits)
+- Targets are validated for count, integrality, and range; violations raise `ValueError` with the offending indices
+- Float32 logits keep a `float32` loss through the reduction chain
 
 ### Weight Initialization
 
@@ -1642,85 +1668,86 @@ Implemented in `titan_ai/nn/init/initialization.py`:
 - `zeros_`, `ones_`, `constant_`, `uniform_`, `normal_`
 
 **Xavier/Glorot:**
-- `xavier_uniform_`: Uniform distribution with `bound = sqrt(6 / (fan_in + fan_out))`
-- `xavier_normal_`: Normal distribution with `std = sqrt(2 / (fan_in + fan_out))`
+- `xavier_uniform_`: bound `gain * sqrt(6 / (fan_in + fan_out))`
+- `xavier_normal_`: std `gain * sqrt(2 / (fan_in + fan_out))`
 
 **He/Kaiming:**
-- `kaiming_uniform_`: Uniform distribution with `bound = sqrt(3 / fan_in)` (for ReLU)
-- `kaiming_normal_`: Normal distribution with `std = sqrt(2 / fan_in)` (for ReLU)
+- `kaiming_uniform_`: bound `sqrt(3) * gain / sqrt(fan)` (ReLU gain gives `sqrt(6 / fan)`)
+- `kaiming_normal_`: std `gain / sqrt(fan)` (ReLU gain gives `sqrt(2 / fan)`)
+- `mode` selects `fan_in` (default) or `fan_out`; `nonlinearity` selects the recommended gain (`relu`, `leaky_relu` with slope `a`, `tanh`, `sigmoid`)
 
-**Implementation:**
-- Uses NumPy random for distributions
-- Mutates Tensor data in-place
-- Supports nonlinearity parameter for He initialization
-- Validates fan-in/fan-out calculations
-- Preserves Tensor dtype and device
+**Validation and Semantics:**
+- Fan statistics are defined for 2D weight tensors only; other ranks raise `ValueError`
+- Unsupported nonlinearities and fan modes raise `ValueError`
+- Fills mutate backend storage in place, casting samples to the tensor dtype; `float32` and integer tensors keep their dtype, and the device is unchanged
+- Statistical properties are verified in tests with relative tolerances (empirical variance within 5% of the distribution target over 40k samples), bound coverage checks for uniform variants, and mean-within-sampling-error checks for normal variants
 
-## Integration Test
+## Integration and Numerical Gradient Verification
 
-A simple neural network was constructed and tested:
+The integration tests build real networks and verify gradients numerically:
 
 ```python
-class SimpleNetwork(Module):
-    def __init__(self):
+class ActivationNetwork(Module):
+    def __init__(self, activation, use_bias=True):
         super().__init__()
-        self.fc1 = Linear(4, 8)
-        self.activation = ReLU()
-        self.fc2 = Linear(8, 2)
+        self.fc1 = Linear(4, 6, bias=use_bias)
+        self.activation = activation
+        self.fc2 = Linear(6, 2, bias=use_bias)
 
     def forward(self, x):
         x = self.fc1(x)
         x = self.activation(x)
-        x = self.fc2(x)
-        return x
+        return self.fc2(x)
 ```
 
-**Verification:**
-- Parameter discovery: 4 parameters (2 weights, 2 biases)
-- Forward pass: Correct output shape
-- Backward pass: All parameters receive gradients
-- Gradient zeroing: Resets all accumulated gradients
-- Autograd connectivity: Gradient flow through entire network
+**Verified scenarios:**
+- Parameter discovery: 4 parameters with bias, 2 without; nested `named_parameters` names
+- Forward shapes for 1D and 2D inputs across batch sizes 1, 2, and 5
+- Backward passes populate gradients for every trainable parameter
+- Analytical parameter gradients compared against central-difference finite differences (`eps = 1e-6`, agreement within `1e-6`) for ReLU, sigmoid, tanh, and GELU networks
+- Bias-disabled networks and single-sample (1D input) networks verified the same way
+- Classification gradients verified through Linear → tanh → Linear → cross entropy
+- Repeated backward passes double the accumulated gradients; `zero_grad()` resets them and a fresh backward repopulates them
+- Every activation and loss also passes the Autograd numerical gradient checker directly
 
 ## Test Results
 
-**Baseline (before Phase 9):** 502 passed, 15 failed (import errors in loss functions)
+**Phase 9 audit baseline:** 585 passed, 0 failed (the earlier audit's "502 passed / 15 failed" state reflected import errors that were already fixed; the completion audit starts from the reconciled 585-test baseline)
 
-**After fixes:**
-- Parameter tests: 6 passed
-- Module tests: 10 passed
-- Linear tests: 11 passed
-- Activation tests: 16 passed
-- Loss tests: 14 passed
-- Initialization tests: 16 passed
-- Integration tests: 7 passed
+**After the Phase 9 completion audit:**
+- Parameter tests: 9 passed
+- Module tests: 15 passed
+- Linear tests: 16 passed
+- Activation tests: 23 passed
+- Loss tests: 33 passed
+- Initialization tests: 27 passed
+- Integration tests: 13 passed
+- Training package (`History`) import verified
 
-**Total Neural Network Tests:** 80 passed
+**Total Neural Network Tests:** 154 passed
 
-**Full Repository Suite:** 517 passed, 0 failures
+**Full Repository Suite:** 659 passed, 0 failures, 0 skipped
+
+**Lint and format:** `ruff check .` — all checks passed; `ruff format --check .` — all files formatted.
 
 ## Phase 9 Limitations
 
-The following are **not implemented** in Phase 9:
+Delivered after Phase 9 by later milestones (now implemented and tested): optimizers, learning-rate schedulers, dataset/DataLoader abstractions (see the Optimizer Engine and Data Pipeline sections).
 
-- Optimizers (SGD, Adam, momentum)
-- Learning rate schedulers
-- Training loops
-- Dataset loaders / DataLoader
-- CNN layers
-- RNN layers
-- Transformer layers
-- GPU/CUDA integration
-- Distributed training
+Still not implemented:
+
+- Training loops and a general Trainer framework (`titan_ai/training` currently contains only the `History` component)
+- CNN, RNN, and transformer layers
+- GPU/CUDA integration and distributed training
 - Sequential container
-- Module wrappers for activations (only functional implementations)
+- Module wrappers for activations (functional implementations only)
 
 **Known Limitations:**
-- BCE loss does not include numerical stability clipping
-- Cross entropy expects class indices, not one-hot targets
-- GELU uses tanh approximation (standard for efficiency)
+- BCE has no clipping; boundary predictions yield infinite losses by design (gradients are exact strictly inside `(0, 1)`)
+- Cross entropy accepts class indices only, not one-hot targets; logits are limited to 1D/2D
+- GELU uses the tanh approximation (documented; ~`3e-4` deviation from exact GELU)
+- ReLU derivative at exactly 0 is the symmetric subgradient `1/2`
 - No dropout or batch normalization
-- No persistent training state management
 
 ---
 
@@ -1763,10 +1790,15 @@ The following are **not implemented** in Phase 9:
 | Min/max reduction gradients (Phase 5) | Documented | Implemented | Tested | — |
 | Autograd correctness audit (Phase 6) | Documented | Verified | Tested | — |
 | Numerical gradient checker improvements (Phase 7) | Documented | Implemented | Tested | — |
+| Graph ownership / tensor lifetime (Phase 8) | Documented | Implemented | Tested | — |
+| Tanh activation + gradient (Phase 9) | Documented | Implemented | Tested | — |
+| Neural network foundation (Phase 9) | Documented | Implemented | Tested | — |
+| Optimizer engine (Phase 10) | Documented | Implemented | Tested | — |
+| Data pipeline (Phase 11) | Documented | Implemented | Tested | — |
 
 This table must be updated as implementation progresses. Do not mark items complete until the project's completion criteria are met.
 
-Week 1 Tensor Library (CPU core, operations, tests, benchmark baseline) is complete. Autograd Phase 1 (state and graph construction) is complete. Autograd Phase 2 (backward engine for arithmetic operations) is complete. Autograd Phase 3 (matmul, reduction, and math gradients with tuple axes support) is complete. Autograd Phase 4 (reshape, transpose, squeeze, unsqueeze gradients) is complete. Autograd Phase 5 (min/max reduction gradients with equal-split tie policy) is complete. Autograd Phase 6 (correctness, stability, and edge-case hardening) is complete. Autograd Phase 7 (numerical gradient checker improvements) is complete. GPU backends, neural-network integration, and advanced autograd features (higher-order derivatives) remain later-phase work.
+Week 1 Tensor Library (CPU core, operations, tests, benchmark baseline) is complete. Autograd Phases 1–8 (state, graph construction, backward engine, arithmetic/matmul/reduction/math/shape gradients, tie-policy min/max, correctness hardening, checker improvements, graph ownership) are complete. The Phase 9 neural network foundation (Parameter, Module, Linear, activations, losses, initialization) is implemented and numerically validated. The Phase 10 optimizer engine and Phase 11 data pipeline are implemented and tested. Higher-order derivatives, GPU backends, and training loops/Trainer remain later-phase work.
 
 # Optimizer Engine
 
@@ -1810,7 +1842,7 @@ Phase 10 established the optimizer infrastructure for parameter updates during t
 - Momentum accumulation across steps
 - Configurable momentum coefficient
 - Optional dampening
-- Nesterov momentum (requires momentum > 0 and dampening == 0)
+- Nesterov momentum (requires momentum > 0 and dampening == 0); update applies `grad + momentum * v` before the learning-rate step
 
 **Adam (Adaptive Moment Estimation):**
 - First moment: `m = beta1 * m + (1 - beta1) * g`

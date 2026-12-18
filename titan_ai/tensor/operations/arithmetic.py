@@ -198,7 +198,7 @@ def _apply_binary(
     broadcast_shapes(left.shape, right.shape)
     backend_op: BackendBinary = getattr(left._backend, operation)
     result_backend = backend_op(right._backend, result_dtype)
-    
+
     requires_grad = left.requires_grad or right.requires_grad
     return Tensor._from_backend(result_backend, requires_grad=requires_grad)
 
@@ -240,7 +240,9 @@ def _coerce_left_operand(
 def _scalar_tensor(scalar: object, reference: "Tensor") -> "Tensor":
     from titan_ai.tensor.core.tensor import Tensor
 
-    return Tensor(scalar, dtype=dtype_of_scalar(scalar), device=reference.device, requires_grad=False)
+    return Tensor(
+        scalar, dtype=dtype_of_scalar(scalar), device=reference.device, requires_grad=False
+    )
 
 
 def _result_dtype(left: Dtype, right: Dtype, operation: str) -> Dtype:

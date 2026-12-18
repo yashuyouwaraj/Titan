@@ -41,7 +41,7 @@ class TestTrainingIntegration:
 
         # Training loop
         initial_loss = None
-        for epoch in range(100):
+        for _epoch in range(100):
             optimizer.zero_grad()
 
             y_pred = model(x)
@@ -73,7 +73,7 @@ class TestTrainingIntegration:
 
         # Training loop
         initial_loss = None
-        for epoch in range(100):
+        for _epoch in range(100):
             optimizer.zero_grad()
 
             y_pred = model(x)
@@ -110,7 +110,7 @@ class TestTrainingIntegration:
         optimizer.step()
 
         # Parameter values should have changed
-        for initial, current in zip(initial_params, model.parameters()):
+        for initial, current in zip(initial_params, model.parameters(), strict=True):
             assert not np.allclose(initial, current.data.numpy())
 
     def test_gradient_zeroing(self) -> None:

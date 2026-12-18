@@ -40,12 +40,8 @@ class Optimizer:
         self.defaults = {"lr": lr}
         self.state: dict[int, dict[str, Any]] = {}
 
-        if isinstance(params, dict):
-            param_groups = list(params.values())
-        else:
-            param_groups = [params]
-
-        self.param_groups = []
+        self.param_groups: list[Any] = []
+        param_groups = list(params.values()) if isinstance(params, dict) else [params]
         for group in param_groups:
             self._add_param_group(group)
 

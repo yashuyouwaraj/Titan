@@ -1,7 +1,8 @@
 """Dataset utilities including Subset and random_split."""
 
 import random
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from titan_ai.data.dataset import Dataset
 
@@ -66,7 +67,6 @@ def random_split(
 
     dataset_size = len(dataset)
     train_size = int(dataset_size * train_ratio)
-    val_size = dataset_size - train_size
 
     # Generate random indices
     rng = random.Random(seed)

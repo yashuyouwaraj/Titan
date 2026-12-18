@@ -32,8 +32,13 @@ class TestDataLoaderIntegration:
     def test_training_with_dataloader(self) -> None:
         """Test training loop using DataLoader."""
         # Create synthetic data: y = 2x + 3
-        x_data = np.array([[1.0], [2.0], [3.0], [4.0], [5.0], [6.0], [7.0], [8.0]], dtype=np.float32)
-        y_data = np.array([[5.0], [7.0], [9.0], [11.0], [13.0], [15.0], [17.0], [19.0]], dtype=np.float32)
+        x_data = np.array(
+            [[1.0], [2.0], [3.0], [4.0], [5.0], [6.0], [7.0], [8.0]], dtype=np.float32
+        )
+        y_data = np.array(
+            [[5.0], [7.0], [9.0], [11.0], [13.0], [15.0], [17.0], [19.0]],
+            dtype=np.float32,
+        )
 
         x = Tensor(x_data, requires_grad=False)
         y = Tensor(y_data, requires_grad=False)
@@ -47,7 +52,7 @@ class TestDataLoaderIntegration:
 
         # Training loop
         initial_loss = None
-        for epoch in range(200):
+        for _epoch in range(200):
             epoch_loss = 0.0
             num_batches = 0
 
@@ -97,7 +102,7 @@ class TestDataLoaderIntegration:
         model = SimpleNetwork()
         optimizer = SGD(model.parameters(), lr=0.01)
 
-        for epoch in range(10):
+        for _epoch in range(10):
             for batch_x, batch_y in train_loader:
                 optimizer.zero_grad()
                 y_pred = model(batch_x)

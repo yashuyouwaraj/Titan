@@ -1,12 +1,10 @@
 """Base Module class for neural network components."""
 
+from __future__ import annotations
+
 from collections.abc import Generator
-from typing import TYPE_CHECKING
 
 from titan_ai.nn.parameter import Parameter
-
-if TYPE_CHECKING:
-    from titan_ai.nn.module import Module
 
 
 class Module:
@@ -96,47 +94,78 @@ class Module:
 
     def __setattr__(self, name: str, value) -> None:
         """Override setattr to automatically register Parameters and Modules."""
+        parameters = getattr(self, "_parameters", None)
+        modules = getattr(self, "_modules", None)
         if isinstance(value, Parameter):
-            self._register_parameter(name, value)
+            if parameters is None:
+                raise AttributeError(
+                    "Cannot register a Parameter before calling super().__init__()."
+                )
+            parameters[name] = value
         elif isinstance(value, Module):
-            self._register_module(name, value)
+            if modules is None:
+                raise AttributeError(
+                    "Cannot register a submodule before calling super().__init__()."
+                )
+            modules[name] = value
         super().__setattr__(name, value)
 
     def __delattr__(self, name: str) -> None:
         """Override delattr to automatically unregister Parameters and Modules."""
-        if name in self._parameters:
-            del self._parameters[name]
-        elif name in self._modules:
-            del self._modules[name]
+        parameters = getattr(self, "_parameters", {})
+        modules = getattr(self, "_modules", {})
+        if name in parameters:
+            del parameters[name]
+        elif name in modules:
+            del modules[name]
         super().__delattr__(name)
 
     def parameters(self, recurse: bool = True) -> Generator[Parameter, None, None]:
-        """Return an iterator over module parameters.
+        """Yield module parameters, deduplicated by identity.
 
         Args:
             recurse: If True, yield parameters from this module and all submodules.
                      If False, yield only parameters from this module.
 
         Yields:
-            Parameter objects.
+            Parameter objects. A Parameter shared by several attributes or
+            submodules is yielded exactly once, preserving object identity.
         """
+        seen: set[int] = set()
+        for param in self._iter_parameters(recurse):
+            if id(param) in seen:
+                continue
+            seen.add(id(param))
+            yield param
+
+    def named_parameters(
+        self, recurse: bool = True
+    ) -> Generator[tuple[str, Parameter], None, None]:
+        """Yield (name, parameter) pairs, deduplicated by identity.
+
+        Args:
+            recurse: If True, yield parameters from this module and all submodules.
+                     If False, yield only parameters from this module.
+
+        Yields:
+            Tuples of (name, Parameter). The first registered name is reported
+            for a Parameter that is reachable through several attributes or
+            submodules; such a Parameter is yielded exactly once.
+        """
+        seen: set[int] = set()
+        for name, param in self._iter_named_parameters(recurse):
+            if id(param) in seen:
+                continue
+            seen.add(id(param))
+            yield name, param
+
+    def _iter_parameters(self, recurse: bool) -> Generator[Parameter, None, None]:
         yield from self._parameters.values()
         if recurse:
             for module in self._modules.values():
                 yield from module.parameters(recurse=True)
 
-    def named_parameters(
-        self, recurse: bool = True
-    ) -> Generator[tuple[str, Parameter], None, None]:
-        """Return an iterator over module parameters with their names.
-
-        Args:
-            recurse: If True, yield parameters from this module and all submodules.
-                     If False, yield only parameters from this module.
-
-        Yields:
-            Tuples of (name, Parameter).
-        """
+    def _iter_named_parameters(self, recurse: bool) -> Generator[tuple[str, Parameter], None, None]:
         for name, param in self._parameters.items():
             yield name, param
         if recurse:

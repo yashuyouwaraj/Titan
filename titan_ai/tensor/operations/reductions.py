@@ -72,10 +72,10 @@ def _reduce(
     # Attach autograd for sum, mean, min, and max
     if operation in ("sum", "mean", "min", "max") and tensor.requires_grad:
         from titan_ai.tensor.autograd.backward import (
-            backward_sum,
+            backward_max,
             backward_mean,
             backward_min,
-            backward_max,
+            backward_sum,
         )
         from titan_ai.tensor.autograd.graph import attach_grad_fn, should_build_graph
 

@@ -1,6 +1,7 @@
 """Stochastic Gradient Descent (SGD) optimizer with momentum and weight decay."""
 
-from typing import TYPE_CHECKING
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Any
 
 from titan_ai.optim.optimizer import Optimizer
 
@@ -39,7 +40,7 @@ class SGD(Optimizer):
 
     def __init__(
         self,
-        params: "Iterable[Parameter] | dict[str, any]",
+        params: Iterable[Parameter] | dict[str, Any],
         lr: float = 1e-3,
         momentum: float = 0.0,
         dampening: float = 0.0,
@@ -105,15 +106,11 @@ class SGD(Optimizer):
                     buf = dampening * buf + (1.0 - dampening) * grad_numpy
                     state["momentum_buffer"] = buf
 
-                    if nesterov:
-                        # Nesterov: look ahead
-                        grad_numpy = grad_numpy + momentum * param_numpy
-                    else:
-                        grad_numpy = buf
+                    # Nesterov looks ahead through the momentum buffer
+                    grad_numpy = grad_numpy + momentum * buf if nesterov else buf
                 else:
                     # No momentum, use gradient directly
                     pass
-
                 # Parameter update: theta = theta - lr * grad
                 param_numpy -= lr * grad_numpy
                 param._data._backend._array = param_numpy

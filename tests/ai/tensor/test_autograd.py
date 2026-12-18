@@ -76,6 +76,7 @@ class TestFactoryMethodsRequiresGrad:
 
     def test_from_numpy_requires_grad(self) -> None:
         import numpy as np
+
         array = np.array([1.0, 2.0, 3.0])
         tensor = Tensor.from_numpy(array, requires_grad=True)
         assert tensor.requires_grad is True
@@ -415,6 +416,7 @@ class TestBackwardBroadcasting:
         assert x.grad.shape == (3,)
         # Each element gets gradient 1
         import numpy as np
+
         np.testing.assert_allclose(x.grad.numpy(), [1.0, 1.0, 1.0], atol=1e-6)
 
     def test_backward_1d_broadcast_elementwise(self) -> None:
@@ -429,6 +431,7 @@ class TestBackwardBroadcasting:
         assert y.grad is not None
         # x shape (2,1) broadcasts to (2,2), gradient sums over broadcast dim
         import numpy as np
+
         np.testing.assert_allclose(x.grad.numpy(), [[2.0], [2.0]], atol=1e-6)
         np.testing.assert_allclose(y.grad.numpy(), [2.0, 2.0], atol=1e-6)
 
@@ -532,7 +535,7 @@ class TestMatmulBackward:
         assert A.grad.shape == (2,)
         assert B.grad.shape == (2, 2)
 
-        # dC/dA should be [1+1, 1+1] @ B.T = [2, 2] @ [[1, 3], [2, 4]] = [2*1+2*2, 2*3+2*4] = [6, 14]
+        # dC/dA = [2, 2] @ B.T = [2*1+2*2, 2*3+2*4] = [6, 14]
         # Actually: grad_output @ B.T = [1, 1] @ [[1, 3], [2, 4]] = [1*1+1*2, 1*3+1*4] = [3, 7]
         np.testing.assert_allclose(A.grad.numpy(), [3.0, 7.0], atol=1e-6)
 
@@ -681,7 +684,7 @@ class TestMeanBackward:
         # y = 2, dy/dx = 1/3 for all elements
         assert x.grad is not None
         assert x.grad.shape == (3,)
-        np.testing.assert_allclose(x.grad.numpy(), [1.0/3, 1.0/3, 1.0/3], atol=1e-6)
+        np.testing.assert_allclose(x.grad.numpy(), [1.0 / 3, 1.0 / 3, 1.0 / 3], atol=1e-6)
 
     def test_mean_axis_0_backward(self) -> None:
         """Test backward for mean with axis=0."""
@@ -755,7 +758,6 @@ class TestMathBackward:
 
     def test_abs_backward_zero(self) -> None:
         """Test backward for abs with zero (subgradient of 0)."""
-        import numpy as np
 
         x = Tensor([0.0], requires_grad=True)
         y = x.abs()
@@ -775,7 +777,7 @@ class TestMathBackward:
 
         # dy/dx = 1 / (2 * sqrt(x)) = [1/(2*2), 1/(2*3)] = [0.25, 0.1667]
         assert x.grad is not None
-        np.testing.assert_allclose(x.grad.numpy(), [0.25, 1.0/6.0], atol=1e-6)
+        np.testing.assert_allclose(x.grad.numpy(), [0.25, 1.0 / 6.0], atol=1e-6)
 
     def test_exp_backward(self) -> None:
         """Test backward for exp."""
@@ -991,7 +993,6 @@ class TestReshapeBackward:
 
     def test_reshape_backward_scalar_to_vector(self) -> None:
         """Test backward for reshape from scalar to vector."""
-        import numpy as np
 
         x = Tensor(5.0, requires_grad=True)
         y = x.reshape(1)
@@ -1258,7 +1259,6 @@ class TestShapeOperationIntegration:
 
     def test_reshape_matmul_sum(self) -> None:
         """Test reshape → matmul → sum → backward."""
-        import numpy as np
 
         x = Tensor([1.0, 2.0, 3.0, 4.0], requires_grad=True)
         y = x.reshape((2, 2))
@@ -1271,7 +1271,6 @@ class TestShapeOperationIntegration:
 
     def test_transpose_matmul_sum(self) -> None:
         """Test transpose → matmul → sum → backward."""
-        import numpy as np
 
         x = Tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
         y = x.transpose()
@@ -1442,7 +1441,9 @@ class TestMinBackward:
         assert x.grad.shape == (2, 2, 2)
         # y[0] = min over axes 0,1 of x[:,:,0] = 1.0 at [0,0,0]
         # y[1] = min over axes 0,1 of x[:,:,1] = 2.0 at [0,1,1]
-        np.testing.assert_allclose(x.grad.numpy(), [[[1.0, 0.0], [0.0, 1.0]], [[0.0, 0.0], [0.0, 0.0]]], atol=1e-6)
+        np.testing.assert_allclose(
+            x.grad.numpy(), [[[1.0, 0.0], [0.0, 1.0]], [[0.0, 0.0], [0.0, 0.0]]], atol=1e-6
+        )
 
     def test_min_backward_tied_axis(self) -> None:
         """Test backward for min with tied minima along axis."""
@@ -1575,7 +1576,9 @@ class TestMaxBackward:
         assert x.grad.shape == (2, 2, 2)
         # y[0] = max over axes 0,1 of x[:,:,0] = 7.0 at [1,1,0]
         # y[1] = max over axes 0,1 of x[:,:,1] = 8.0 at [1,1,1]
-        np.testing.assert_allclose(x.grad.numpy(), [[[0.0, 0.0], [0.0, 0.0]], [[0.0, 0.0], [1.0, 1.0]]], atol=1e-6)
+        np.testing.assert_allclose(
+            x.grad.numpy(), [[[0.0, 0.0], [0.0, 0.0]], [[0.0, 0.0], [1.0, 1.0]]], atol=1e-6
+        )
 
     def test_max_backward_tied_axis(self) -> None:
         """Test backward for max with tied maxima along axis."""
@@ -1794,8 +1797,9 @@ class TestNumericalGradientChecker:
 
     def test_state_preservation(self) -> None:
         """Test that original gradient and requires_grad are preserved."""
-        from titan_ai.tensor.autograd.gradient_check import check_gradient
         import numpy as np
+
+        from titan_ai.tensor.autograd.gradient_check import check_gradient
 
         x = Tensor([1.0, 2.0, 3.0], requires_grad=True)
         x._grad = Tensor([0.5, 0.5, 0.5])

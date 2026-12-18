@@ -103,9 +103,12 @@ def backward_multiply(
         elif metadata and "right_value" in metadata:
             # Use saved value from metadata
             from titan_ai.tensor.core.tensor import Tensor
+
             y_value = metadata["right_value"]
             if y_value is not None:
-                y_tensor = Tensor(y_value, dtype=grad_output.dtype, device=grad_output.device, requires_grad=False)
+                y_tensor = Tensor(
+                    y_value, dtype=grad_output.dtype, device=grad_output.device, requires_grad=False
+                )
                 grad_x = grad_output * y_tensor
 
     if y is not None and y.requires_grad:
@@ -114,9 +117,12 @@ def backward_multiply(
         elif metadata and "left_value" in metadata:
             # Use saved value from metadata
             from titan_ai.tensor.core.tensor import Tensor
+
             x_value = metadata["left_value"]
             if x_value is not None:
-                x_tensor = Tensor(x_value, dtype=grad_output.dtype, device=grad_output.device, requires_grad=False)
+                x_tensor = Tensor(
+                    x_value, dtype=grad_output.dtype, device=grad_output.device, requires_grad=False
+                )
                 grad_y = grad_output * x_tensor
 
     return grad_x, grad_y
@@ -151,9 +157,12 @@ def backward_true_divide(
             grad_x = grad_output / y
         elif metadata and "right_value" in metadata:
             from titan_ai.tensor.core.tensor import Tensor
+
             y_value = metadata["right_value"]
             if y_value is not None:
-                y_tensor = Tensor(y_value, dtype=grad_output.dtype, device=grad_output.device, requires_grad=False)
+                y_tensor = Tensor(
+                    y_value, dtype=grad_output.dtype, device=grad_output.device, requires_grad=False
+                )
                 grad_x = grad_output / y_tensor
 
     if y is not None and y.requires_grad:
@@ -161,9 +170,12 @@ def backward_true_divide(
             grad_y = -grad_output * x / (y * y)
         elif metadata and "left_value" in metadata:
             from titan_ai.tensor.core.tensor import Tensor
+
             x_value = metadata["left_value"]
             if x_value is not None:
-                x_tensor = Tensor(x_value, dtype=grad_output.dtype, device=grad_output.device, requires_grad=False)
+                x_tensor = Tensor(
+                    x_value, dtype=grad_output.dtype, device=grad_output.device, requires_grad=False
+                )
                 grad_y = -grad_output * x_tensor / (x_tensor * x_tensor)
 
     return grad_x, grad_y
@@ -319,15 +331,19 @@ def backward_sum(
             # If grad is scalar (shape ()) and original is not, we need to broadcast
             if grad.shape == () and original_shape != ():
                 # Scalar gradient: broadcast to full shape
-                from titan_ai.tensor.core.tensor import Tensor
                 import numpy as np
+
+                from titan_ai.tensor.core.tensor import Tensor
+
                 grad_np = np.full(original_shape, grad.numpy())
                 grad = Tensor(grad_np, dtype=grad.dtype, device=grad.device, requires_grad=False)
             else:
                 # Need to broadcast grad to original shape
                 # Use numpy broadcasting to handle this
-                from titan_ai.tensor.core.tensor import Tensor
                 import numpy as np
+
+                from titan_ai.tensor.core.tensor import Tensor
+
                 grad_np = np.broadcast_to(grad.numpy(), original_shape)
                 grad = Tensor(grad_np, dtype=grad.dtype, device=grad.device, requires_grad=False)
 
@@ -379,15 +395,19 @@ def backward_mean(
             # If grad is scalar (shape ()) and original is not, we need to broadcast
             if grad.shape == () and original_shape != ():
                 # Scalar gradient: broadcast to full shape
-                from titan_ai.tensor.core.tensor import Tensor
                 import numpy as np
+
+                from titan_ai.tensor.core.tensor import Tensor
+
                 grad_np = np.full(original_shape, grad.numpy())
                 grad = Tensor(grad_np, dtype=grad.dtype, device=grad.device, requires_grad=False)
             else:
                 # Need to broadcast grad to original shape
                 # Use numpy broadcasting to handle this
-                from titan_ai.tensor.core.tensor import Tensor
                 import numpy as np
+
+                from titan_ai.tensor.core.tensor import Tensor
+
                 grad_np = np.broadcast_to(grad.numpy(), original_shape)
                 grad = Tensor(grad_np, dtype=grad.dtype, device=grad.device, requires_grad=False)
 
@@ -421,11 +441,14 @@ def backward_abs(
         # sign(x) = 1 if x > 0, -1 if x < 0, 0 if x == 0
         # Use numpy's sign function
         import numpy as np
+
         from titan_ai.tensor.core.tensor import Tensor
 
         x_np = x.numpy()
         sign_np = np.sign(x_np)
-        sign = Tensor(sign_np, dtype=grad_output.dtype, device=grad_output.device, requires_grad=False)
+        sign = Tensor(
+            sign_np, dtype=grad_output.dtype, device=grad_output.device, requires_grad=False
+        )
 
         return grad_output * sign
     return None
@@ -459,7 +482,6 @@ def backward_sqrt(
                 return grad_output / (2 * output)
         else:
             # Recompute sqrt(x)
-            from titan_ai.tensor.core.tensor import Tensor
             from titan_ai.tensor.operations.math import sqrt
 
             sqrt_x = sqrt(x)
@@ -495,7 +517,6 @@ def backward_exp(
                 return grad_output * output
         else:
             # Recompute exp(x)
-            from titan_ai.tensor.core.tensor import Tensor
             from titan_ai.tensor.operations.math import exp
 
             exp_x = exp(x)
@@ -549,14 +570,12 @@ def backward_tanh(
         if metadata and "output" in metadata:
             # Use the saved forward output: dy/dx = 1 - y^2
             output = metadata["output"]
-            from titan_ai.tensor.operations.arithmetic import subtract, multiply
 
             ones = output._backend.ones(output.shape, output.dtype, output.device)
             ones_tensor = output._from_backend(ones, requires_grad=False)
             return grad_output * (ones_tensor - output * output)
         else:
             # Recompute tanh(x)
-            from titan_ai.tensor.core.tensor import Tensor
             from titan_ai.tensor.operations.math import tanh
 
             tanh_x = tanh(x)
@@ -685,9 +704,9 @@ def backward_min(
     """
     if x is not None and x.requires_grad:
         import numpy as np
+
         from titan_ai.tensor.core.tensor import Tensor
 
-        original_shape = metadata.get("original_shape") if metadata else x.shape
         reduced_axes = metadata.get("reduced_axes") if metadata else None
         keepdims = metadata.get("keepdims", False) if metadata else False
 
@@ -699,7 +718,7 @@ def backward_min(
             # Global minimum
             min_val = np.min(x_np)
             # Mask of elements equal to global minimum
-            is_min = (x_np == min_val)
+            is_min = x_np == min_val
             # Count tied minima
             num_tied = np.sum(is_min)
             # Distribute gradient equally
@@ -710,7 +729,7 @@ def backward_min(
             # Axis-based reduction
             # For each reduction group, find the minimum and count ties
             min_val = np.min(x_np, axis=tuple(reduced_axes), keepdims=True)
-            is_min = (x_np == min_val)
+            is_min = x_np == min_val
 
             # Count tied minima in each reduction group
             num_tied = np.sum(is_min, axis=tuple(reduced_axes), keepdims=True)
@@ -726,11 +745,13 @@ def backward_min(
             # Distribute: grad / num_tied where is_min, else 0
             grad_np = np.zeros_like(x_np)
             # Avoid division by zero
-            with np.errstate(divide='ignore', invalid='ignore'):
+            with np.errstate(divide="ignore", invalid="ignore"):
                 grad_np = np.where(is_min, grad_broadcast / num_tied, 0.0)
             grad_np[np.isnan(grad_np)] = 0.0
 
-        grad = Tensor(grad_np, dtype=grad_output.dtype, device=grad_output.device, requires_grad=False)
+        grad = Tensor(
+            grad_np, dtype=grad_output.dtype, device=grad_output.device, requires_grad=False
+        )
         return grad
     return None
 
@@ -759,9 +780,9 @@ def backward_max(
     """
     if x is not None and x.requires_grad:
         import numpy as np
+
         from titan_ai.tensor.core.tensor import Tensor
 
-        original_shape = metadata.get("original_shape") if metadata else x.shape
         reduced_axes = metadata.get("reduced_axes") if metadata else None
         keepdims = metadata.get("keepdims", False) if metadata else False
 
@@ -773,7 +794,7 @@ def backward_max(
             # Global maximum
             max_val = np.max(x_np)
             # Mask of elements equal to global maximum
-            is_max = (x_np == max_val)
+            is_max = x_np == max_val
             # Count tied maxima
             num_tied = np.sum(is_max)
             # Distribute gradient equally
@@ -784,7 +805,7 @@ def backward_max(
             # Axis-based reduction
             # For each reduction group, find the maximum and count ties
             max_val = np.max(x_np, axis=tuple(reduced_axes), keepdims=True)
-            is_max = (x_np == max_val)
+            is_max = x_np == max_val
 
             # Count tied maxima in each reduction group
             num_tied = np.sum(is_max, axis=tuple(reduced_axes), keepdims=True)
@@ -800,11 +821,13 @@ def backward_max(
             # Distribute: grad / num_tied where is_max, else 0
             grad_np = np.zeros_like(x_np)
             # Avoid division by zero
-            with np.errstate(divide='ignore', invalid='ignore'):
+            with np.errstate(divide="ignore", invalid="ignore"):
                 grad_np = np.where(is_max, grad_broadcast / num_tied, 0.0)
             grad_np[np.isnan(grad_np)] = 0.0
 
-        grad = Tensor(grad_np, dtype=grad_output.dtype, device=grad_output.device, requires_grad=False)
+        grad = Tensor(
+            grad_np, dtype=grad_output.dtype, device=grad_output.device, requires_grad=False
+        )
         return grad
     return None
 
@@ -859,9 +882,13 @@ def unbroadcast_gradient(grad: "Tensor", original_shape: tuple[int, ...]) -> "Te
 
     # First, sum over broadcasted dimensions (keepdims=True)
     for axis in range(len(aligned_grad_shape)):
-        if axis < len(aligned_original_shape):
-            if aligned_original_shape[axis] == 1 and aligned_grad_shape[axis] > 1:
-                grad = grad.sum(axis=axis, keepdims=True)
+        needs_reduction = (
+            axis < len(aligned_original_shape)
+            and aligned_original_shape[axis] == 1
+            and aligned_grad_shape[axis] > 1
+        )
+        if needs_reduction:
+            grad = grad.sum(axis=axis, keepdims=True)
 
     # Then, sum over leading dimensions that were added (keepdims=False)
     # Do this one axis at a time since tuple axes aren't supported

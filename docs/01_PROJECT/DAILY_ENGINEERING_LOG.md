@@ -2307,3 +2307,100 @@ Implement Phase 11: Dataset & DataLoader Engine.
 Implement training loops and Trainer framework.
 
 ---
+
+## 2026-11-27
+
+### Session Goal
+
+Phase 9 completion: audit, fix, and numerically validate the neural network foundation; reconcile the recorded test baselines; bring lint, formatting, and package imports to a clean state.
+
+---
+
+### Investigation
+
+**Initial Git state:**
+- Working tree clean except one untracked directory: `titan_ai/training/` (next-milestone work containing `history.py` and a package `__init__`)
+- No staged or unstaged modifications to tracked files at session start; the previously "uncommitted tanh work" is already present in tracked files (`backend/base.py`, `backend/numpy_backend.py`, `operations/math.py`, `autograd/backward.py`) and was preserved unchanged in behavior
+
+**Baseline reconciliation:**
+- Full suite before changes: **585 passed, 0 failed, 0 skipped, 0 xfailed**
+- The earlier audit's "502 passed / 15 failed" reflected loss-function import errors that were already fixed; the stale failure breakdown is superseded by the verified 585-test baseline
+- Ruff baseline: **121 findings** (including three undefined names in optimizer annotations and two unused assignments in autograd backward functions); format check: **17 unformatted files**
+- Package import baseline: `titan_ai.training` failed to import (its `__init__` referenced nonexistent `callbacks`, `checkpoint`, `metrics`, and `trainer` modules)
+
+**Root causes confirmed by targeted probes:**
+1. Cross entropy evaluated `exp(logits)` directly: logits near `1e3` produced `inf`/`nan` losses with overflow warnings
+2. Cross entropy target handling leaked NumPy `IndexError`s for out-of-range batch indices, non-integer indices, scalar targets, and count mismatches
+3. Sigmoid used `1 / (1 + exp(-x))` with backend-reached ones construction: overflow-prone below about `-709` and reached into `Tensor._from_backend`/backend classmethod factories
+4. GELU constructed its constant through `Tensor._from_backend(backend.ones(...))` instead of scalar arithmetic
+5. ReLU documentation claimed derivative 0 at the origin while the implementation yields the symmetric subgradient `1/2`
+6. Shared Parameters were enumerated multiple times by `parameters()`/`named_parameters()`
+7. Kaiming initialization silently fell back to gain 1.0 for unknown nonlinearities and to `fan_in` for unknown modes; `constant_` was documented but not implemented
+8. `titan_ai/training/__init__.py` imported modules that do not exist yet
+9. SGD Nesterov used `grad + momentum * parameters` instead of `grad + momentum * momentum_buffer`
+10. Repository lint/format debt across tensor, autograd, nn, optim, data, and tests
+
+---
+
+### Changes
+
+**Neural network fixes:**
+- `titan_ai/nn/activations/functional.py` — sigmoid rewritten as `0.5 * (1 + tanh(x/2))` (stable, warning-free at ±800, exact gradients); GELU constant expressed with scalar arithmetic (`add(t, 1.0)`), removing all backend factory reach-through; ReLU derivative convention documented as `1/2` at the origin
+- `titan_ai/nn/losses/functional.py` — cross entropy rewritten with the max-shifted log-softmax (shift detached, so gradients equal `(softmax - one_hot)/N` exactly); target validation for count, integrality, and range; scalar/0-d targets supported; float32 logits keep a float32 loss; BCE validates probabilities and targets in `[0, 1]` and documents IEEE boundary behavior; shared reduction/shape validation helper
+- `titan_ai/nn/module.py` — `parameters()`/`named_parameters()` deduplicate by identity while preserving object identity; registration before `super().__init__()` raises a descriptive error; removed a bogus self-referential TYPE_CHECKING import; `from __future__ import annotations` for cross-version annotation safety
+- `titan_ai/nn/parameter.py` — added a `requires_grad` setter; documentation and formatting cleanup
+- `titan_ai/nn/layers/linear.py` — feature-dimension validation; documented dtype/init semantics; formatting cleanup
+- `titan_ai/nn/init/initialization.py` — added `constant_`; unified nonlinearity gain lookup with `ValueError`s for unknown nonlinearities/modes; clearer fan-calculation error; dtype-casting in-place fill helper
+- `titan_ai/nn/__init__.py`, `titan_ai/nn/init/__init__.py` — export `constant_`
+
+**Cross-cutting fixes:**
+- `titan_ai/training/__init__.py` — exports only the implemented `History`; future Trainer/callback/metric exports are deferred until those modules exist; `history.py` annotations modernized
+- `titan_ai/optim/sgd.py` — Nesterov update corrected to `grad + momentum * momentum_buffer`
+- `titan_ai/optim/{adam,sgd}.py` — `Iterable`/`Any` imports and annotations made resolvable for type checking
+- `titan_ai/tensor/autograd/backward.py` — removed two unused `original_shape` assignments (min/max backward) and collapsed a nested conditional
+- `titan_ai/data/utilities.py` — removed an unused variable
+- Repository-wide behavior-preserving lint/format cleanup (import ordering, typing modernization, line wrapping, whitespace, `zip(..., strict=...)`)
+
+**Tests:**
+- `tests/ai/nn/test_activations.py` — exact NumPy references for all activations, extreme-input sigmoid checks without warnings, dtype preservation, exact analytical gradients, and gradient-checker runs for ReLU, sigmoid, tanh, and GELU
+- `tests/ai/nn/test_losses.py` — reference-formula value checks, gradient formulas, numerical gradient checks, reduction semantics, stability at ±1000-magnitude logits, domain validation, and documented BCE boundary behavior
+- `tests/ai/nn/test_module.py` — shared-parameter deduplication and identity, reassignment semantics, `recurse=False`, and pre-init registration rejection
+- `tests/ai/nn/test_linear.py` — random-weight forward parity with NumPy (1D/2D, with/without bias), gradient formulas for input/weight/bias, dimension and dtype validation
+- `tests/ai/nn/test_initialization.py` — relative-tolerance variance checks (5% over 40k samples), bound-coverage checks, gain/mode/nonlinearity coverage, `constant_`, dtype/device preservation, fan rank validation
+- `tests/ai/nn/test_integration.py` — finite-difference verification of parameter gradients across ReLU/sigmoid/tanh/GELU networks, bias-disabled and single-sample networks, cross entropy end-to-end, repeated backward accumulation and reset, batch-size sweeps
+
+**Documentation:**
+- `docs/04_AI/19_TENSOR_LIBRARY.md` — extended the tanh section with validation details; rewrote the neural network foundation section with the audit's defect list, mathematical semantics, conventions, and verified test counts; refreshed the implementation status table and phase summary; documented the corrected Nesterov formula
+- `docs/01_PROJECT/05_PROJECT_PROGRESS.md` — recorded the Phase 9 numerical validation, stable-loss and deduplication items, training-history component, and the passing lint/format/testing gates
+- `.ai/titan-ai.json` — current status and next step updated
+
+---
+
+### Verification
+
+- Neural network tests: **154 passed** (parameter 9, module 15, linear 16, activations 23, losses 33, initialization 27, integration 13)
+- Tensor and autograd tests: passing (no regressions)
+- Optimizer and data pipeline tests: passing (no regressions)
+- Full repository suite: **659 passed, 0 failed, 0 skipped** (baseline 585)
+- `ruff check .`: all checks passed (baseline 121 findings)
+- `ruff format --check .`: all files formatted (baseline 17 unformatted)
+- Package imports: `titan_ai`, `titan_ai.tensor`, `titan_ai.nn`, `titan_ai.optim`, `titan_ai.data`, and `titan_ai.training` (including `History`) import successfully
+
+---
+
+### Limitations
+
+- BCE intentionally has no clipping; boundary predictions yield infinite losses and gradients are exact strictly inside `(0, 1)`
+- Cross entropy accepts class indices only and 1D/2D logits
+- GELU uses the documented tanh approximation (~`3e-4` deviation from exact GELU)
+- ReLU derivative at exactly 0 is the symmetric subgradient `1/2`
+- `titan_ai/training` contains only `History`; Trainer, callbacks, checkpointing, and metrics remain future work
+- No GPU/CUDA, higher-order derivatives, CNN/RNN/transformer layers, or Sequential container
+
+---
+
+### Next Engineering Goal
+
+Implement the training loop and Trainer framework on top of the validated Module, loss, optimizer, and DataLoader stack.
+
+---

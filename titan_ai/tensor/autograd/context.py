@@ -7,7 +7,7 @@ _thread_local = local()
 
 class _TrackingState:
     """Internal tracking state holder."""
-    
+
     def __init__(self) -> None:
         self._enabled: bool = True
 

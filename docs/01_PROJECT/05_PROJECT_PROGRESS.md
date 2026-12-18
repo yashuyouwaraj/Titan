@@ -144,12 +144,13 @@ First-order reverse-mode automatic differentiation is complete.
 - [x] Numerical gradient checker
 - [x] Graph ownership and tensor lifetime management
 - [x] Composed expression support
+- [x] Activation and loss gradients verified against numerical gradient checks
 - [ ] Higher-order derivatives
 - [ ] GPU backend integration
 
 ## Neural Networks
 
-Neural network foundation, optimizer infrastructure, and data pipeline are complete. Training loops are next.
+Neural network foundation, optimizer infrastructure, and data pipeline are complete. The Phase 9 completion audit numerically validated the neural network foundation (154 tests, gradient checks, statistical initialization checks); training loops are next.
 
 - [x] Parameter system
 - [x] Module base class
@@ -159,12 +160,16 @@ Neural network foundation, optimizer infrastructure, and data pipeline are compl
 - [x] Loss functions (MSE, BCE, cross entropy)
 - [x] Weight initialization (Xavier, Kaiming, basic)
 - [x] Integration with Tensor and Autograd
+- [x] Numerical gradient verification across activations, losses, and full networks
+- [x] Numerically stable cross entropy (max-shifted log-softmax) and sigmoid (tanh identity)
+- [x] Identity-based parameter deduplication for shared parameters
 - [x] Optimizers (SGD, Adam, AdamW, momentum)
 - [x] Learning rate schedulers (StepLR, ExponentialLR, CosineAnnealingLR)
 - [x] Dataset abstraction (Dataset, TensorDataset)
 - [x] DataLoader (batching, shuffling, drop-last)
 - [x] Dataset utilities (Subset, random_split)
-- [ ] Training loops
+- [x] Training history component (`titan_ai.training.History`)
+- [ ] Training loops and Trainer framework
 - [ ] CNN layers
 - [ ] RNN layers
 - [ ] Transformer layers
@@ -314,8 +319,9 @@ Neural network foundation, optimizer infrastructure, and data pipeline are compl
 
 # Testing
 
-- [ ] Unit Testing
-- [ ] Integration Testing
+- [x] Unit Testing (tensor, autograd, neural network, optimizer, and data pipeline suites)
+- [x] Integration Testing (network forward/backward, numerical gradient verification, training experiments)
+- [x] Lint and formatting gates (`ruff check .` and `ruff format --check .` pass cleanly)
 - [ ] Performance Testing
 - [ ] Stress Testing
 - [ ] Security Testing
